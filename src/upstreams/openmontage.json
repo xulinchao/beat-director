@@ -1,0 +1,26 @@
+{
+  "name": "OpenMontage",
+  "repository": "https://github.com/calesthio/OpenMontage.git",
+  "license": "AGPL-3.0",
+  "pinned_commit": "e0bfcb44a64b5b71ad69a375be86d08cd6ab2881",
+  "relationship": "read-only-reference",
+  "selected_files": [
+    "skills/creative/storytelling.md",
+    "skills/creative/cinematic.md",
+    "skills/creative/animation-pipeline.md",
+    "skills/pipelines/cinematic/scene-director.md",
+    "lib/shot_prompt_builder.py",
+    "lib/variation_checker.py",
+    "lib/verify_scene_pacing.py",
+    "schemas/styles/playbook.schema.json",
+    "lib/hyperframes_style_bridge.py",
+    "backlot/ui/board.html"
+  ],
+  "excluded_runtime": [
+    "Python pipeline",
+    "Remotion renderer",
+    "TTS and media providers",
+    "ComfyUI and GPU tools",
+    "Backlot server runtime"
+  ]
+}

@@ -1,0 +1,130 @@
+# Director System
+
+Occam core for `SRT → satisfactory images`. Downstream assemble/render stays a black box once images are right.
+
+```text
+Beat → proposition → visual_job → unit_plan (合/分) → continuity → thin bridge
+→ final review → approve current hash → assets → image acceptance
+```
+
+Cards, props, energy, and motion are **accents or later defaults**. They must not invent the story after the image plan is wrong.
+
+## Decision Order
+
+1. **State the audience-understanding change** (`intent`) and one observable `visual_event`.
+2. **Mute / de-copy test:** if captions and rail cards were gone, would the still (or the timed sequence of stills) still roughly communicate the job? If no, rewrite the proposition before styling.
+3. **Name `director.visual_job`** (compare, classify, process, conflict, …).
+4. **Choose `director.unit_plan`** — the only fork that decides how many image units to generate:
+   - `integrated` — meaning holds in one simultaneous still (relation, duel, diagram).
+   - `sequential` — meaning requires staged appearance over time (naming cast members one by one). Freeze unit count and roles **before** prompts.
+5. **Declare continuity with the previous Beat** (`director.continuity` + short note): `carry` | `transform` | `new` | `none`. Prefer carry/transform so the film is not 25 unrelated stickers.
+6. **Bridge** the job to abstract `scene.composition` + boundary (`references/shot-bridge.md`). Bridge owns in-asset spatial grammar and anti-repetition only — not unit_plan, not stage `layout`, not subject matter.
+7. **Select one primary visual anchor** (the integrated cluster, or the currently entering sequential unit). At most one secondary focus per frame.
+8. **Accents last:** props / cards / effects only if removing them still leaves the proposition intact. Prefer empty support layers.
+9. **Energy** (`energy_direction` + `energy_band`) after the image plan exists (`references/energy-system.md`).
+10. Shot size, framing, camera, cut reason. Enclosed rest pose near `layout x:0,y:0`; clear cards with occlusion, not permanent layout hang.
+11. Mark Hero Beats; complete `shot_spec` for each Hero.
+12. Describe the final still (and, for `sequential`, the end state after all units have landed).
+
+Do not create layers first and invent a reason afterward. Do not pick card motion before energy. Do not pick composition because a theme skin looks attractive.
+
+Do not revive the archived semantic-layer Schema
+(`visual_argument` / `visual_logic` / `layer_plan` / `realization` /
+`scene_then_overlay`). Research only: `docs/semantic-layer-experiment.zh-CN.md`.
+
+## Unit Plan (合 / 分)
+
+Criterion = **how meaning happens in time**, not “what looks more important.”
+
+| Choose | When | Image consequence |
+| --- | --- | --- |
+| `integrated` | A single still already holds the relation | One primary scene (group OK **inside** one PNG); prompt must state left/center/right or other structure |
+| `sequential` | Viewers must meet units in order to understand | N peer image units designed up front; stagger in time; do not bake all into one PNG then hope to split |
+
+Self-check: delete the timeline and keep only one still — is the meaning still there? Yes → `integrated`. No → `sequential`.
+
+`sequential` is for rare teaching beats (cast roll-call, stepwise classify). Default remains `integrated`. Case-by-case stage choreography is allowed; do not invent a second Schema empire for it.
+
+## Continuity
+
+Each Beat after the first should answer: what returns from the previous stage?
+
+- `carry` — same cast, place, or diagram spine
+- `transform` — same spine, one visible change
+- `new` — intentional reset (topic/emotion break)
+- `none` — only for true cold opens
+
+If most beats are `new`/`none`, the cut will feel like disconnected illustrations even when each frame is pretty.
+
+## Proposition Quality
+
+Replace subjective language with visible causes. Convert “高级、震撼、唯美、史诗” into lighting, lens, scale, position, movement, color, texture, and duration.
+
+Prefer concrete thematic objects over distant stock metaphors unless `metaphor_brief` is deliberate (`references/metaphor-method.md`).
+
+## Opening
+
+Frame one must already contain meaningful visual information. For short-form work, create a new visual event within two to three seconds. A long first Beat is acceptable only when it contains staged internal change.
+
+## Hero Beats
+
+Use a small number of memorable frames:
+
+- opening image
+- core reveal
+- strongest proof or emotional turn
+- final image
+
+For every Hero Beat, complete:
+
+- Subject
+- Subject motion
+- Scene
+- Spatial framing
+- Camera
+
+## Focus Transition
+
+Use:
+
+- `none`
+- `reveal`
+- `disappear`
+- `switch`
+- `alternate`
+
+Describe how focus changes: cut, pan, rack focus, occlusion, light reveal, or handoff.
+
+## Rhythm
+
+- Avoid three consecutive identical shot sizes.
+- Avoid three consecutive near-identical durations.
+- Protect a strong look or action; do not overcut it.
+- Use stillness after motion as contrast.
+- Restrict the transition vocabulary.
+
+## Overlays (accents)
+
+Cards, captions, labels, and HUD elements are overlays. They polish memory and finish; they are **not** the skeleton.
+
+- Default: Scene establishes → optional card writes a remembered structure on the rail.
+- `occlusion_strategy: "takeover"` — quote/closing owns the frame; scene nearly exits (≤2 per film).
+- Same-anchor staggered mini-cards — relay stack with previous items softened.
+- `scene.type: "board"` — no scene image; the board **is** the shot (≤1/3 of beats).
+
+If the Beat only works when the card is present, the proposition or unit_plan is wrong — fix the image plan first.
+
+## Image Acceptance (before celebrating render)
+
+For each generated primary (and each sequential unit):
+
+1. Does it serve this Beat’s `visual_job` and `visual_event`?
+2. Does `integrated` structure read without captions? Does `sequential` order match narration?
+3. Does continuity with the previous Beat remain recognizable when required?
+4. Is the approved style anchor intact (not a new aesthetic island)?
+
+Fail → regenerate the same approved plan, or revise `beats.json`; never hand-edit
+derived prompt artifacts. Do not “fix” understanding in HyperFrames alone.
+Regenerating the same plan does not require a new approval. Changing `beats.json`
+requires a regenerated Chinese review and explicit approval of the new hash
+before asset generation.

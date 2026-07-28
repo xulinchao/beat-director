@@ -1,0 +1,28 @@
+{
+  "name": "beat-director",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Turn voiced SRT into an approved, reproducible storyboard and HyperFrames video.",
+  "type": "module",
+  "bin": {
+    "beat-director": "./src/cli/beat-director.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs",
+    "./core": "./src/core/storyboard-hydrate.mjs",
+    "./shot-bridge": "./src/core/shot-bridge.mjs",
+    "./visual-system": "./src/visual-system/presets.mjs",
+    "./motion-system": "./src/motion-system/motion-grammar.mjs"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "self-test": "node scripts/self-test.mjs",
+    "compat:imagegen": "node scripts/codex-imagegen-compat-test.mjs",
+    "upstream:check": "node src/cli/beat-director.mjs upstream-check",
+    "report:html": "node scripts/render-report.mjs",
+    "check:all": "npm run self-test && npm run compat:imagegen && npm test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

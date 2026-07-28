@@ -1,0 +1,290 @@
+export function renderHyperframesTimeline() {
+  return `
+      window.__timelines = window.__timelines || {};
+      var tl = gsap.timeline({ paused: true });
+      var clips = Array.from(document.querySelectorAll(".scene-clip"));
+
+      function sceneEnterVars(type, enclosed, layoutX, layoutY, contentCenterX, contentCenterY) {
+        var base = { opacity: 0, x: layoutX, y: layoutY, scale: 1 };
+        // Enclosed assets own their persistent visual anchor through the CSS
+        // individual translate property. GSAP only supplies motion deltas.
+        if (!enclosed) {
+          base.xPercent = -contentCenterX;
+          base.yPercent = -contentCenterY;
+        }
+        if (type === "none") base.opacity = 1;
+        if (type === "fade_scale") base.scale = 0.94;
+        if (type === "slide_left") base.x = layoutX + 80;
+        if (type === "slide_right") base.x = layoutX - 80;
+        if (type === "rise") base.y = layoutY + 44;
+        return base;
+      }
+
+      function sceneFinalVars(enclosed, layoutX, layoutY, contentCenterX, contentCenterY) {
+        var base = {
+          opacity: 1,
+          x: layoutX,
+          y: layoutY,
+          scale: 1
+        };
+        if (!enclosed) {
+          base.xPercent = -contentCenterX;
+          base.yPercent = -contentCenterY;
+        }
+        return base;
+      }
+
+      function layerEnterVars(type, scale) {
+        var vars = { opacity: type === "none" ? 1 : 0, x: 0, y: 0, scale: scale };
+        if (type === "fade_scale") vars.scale = scale * 0.92;
+        if (type === "slide_left") vars.x = 54;
+        if (type === "slide_right") vars.x = -54;
+        if (type === "rise" || type === "reveal") vars.y = 24;
+        if (type === "slap") { vars.y = 18; vars.scale = scale * 0.84; }
+        // rise_lines / stagger_list: shell fades only; lines carry the choreography.
+        return vars;
+      }
+
+      function layerEase(type) {
+        return type === "slap" ? "power4.out" : type === "none" ? "none" : "power3.out";
+      }
+
+      clips.forEach(function(clip, index) {
+        var renderStart = parseFloat(clip.dataset.start);
+        var renderDuration = parseFloat(clip.dataset.duration);
+        var renderEnd = parseFloat(clip.dataset.renderEnd || String(renderStart + renderDuration));
+        var beatStart = parseFloat(clip.dataset.beatStart);
+        var beatEnd = parseFloat(clip.dataset.beatEnd);
+        var transitionType = clip.dataset.transitionIn || "none";
+        var transitionDuration = parseFloat(clip.dataset.transitionDuration || "0");
+        var previous = clips[index - 1];
+        var img = clip.querySelector(".primary-scene-motion") || clip.querySelector(".primary-scene");
+        var enclosed = clip.classList.contains("enclosed-clip");
+        var layoutX = parseFloat(img.dataset.layoutX || "0");
+        var layoutY = parseFloat(img.dataset.layoutY || "0");
+        var contentCenterX = parseFloat(img.dataset.contentCenterX || "50");
+        var contentCenterY = parseFloat(img.dataset.contentCenterY || "50");
+        var enter = img.dataset.motionEnter || "fade";
+        var enterDuration = Math.max(0, parseFloat(img.dataset.motionEnterDuration || "0.4"));
+        var enterDelay = Math.max(0, parseFloat(img.dataset.motionEnterDelay || "0"));
+        var enterEase = img.dataset.motionEnterEase || "power3.out";
+        var hold = img.dataset.motionHold || "none";
+        var holdEase = img.dataset.motionHoldEase || "sine.inOut";
+        var emphasis = img.dataset.motionEmphasis || "none";
+        var emphasisAt = Math.max(0, Math.min(1, parseFloat(img.dataset.motionEmphasisAt || "0.55")));
+        var emphasisDuration = Math.max(0.12, parseFloat(img.dataset.motionEmphasisDuration || "0.3"));
+        var exit = img.dataset.motionExit || "none";
+        var exitDuration = Math.max(0, parseFloat(img.dataset.motionExitDuration || "0.35"));
+        var exitEase = img.dataset.motionExitEase || "power2.in";
+        var handoffEase = img.dataset.motionHandoffEase || "power2.inOut";
+        var intensity = Math.max(0, parseFloat(img.dataset.motionIntensity || "0"));
+        var transitionEnd = renderStart + transitionDuration;
+
+        tl.set(clip, { opacity: index === 0 ? 1 : 0, xPercent: 0, scale: 1 }, renderStart);
+
+        if (index > 0 && transitionDuration > 0 && transitionType !== "none") {
+          if (transitionType === "push_left" || transitionType === "push_right") {
+            var direction = transitionType === "push_left" ? 1 : -1;
+            tl.fromTo(clip,
+              { opacity: 1, xPercent: direction * 100 },
+              { opacity: 1, xPercent: 0, duration: transitionDuration, ease: handoffEase, immediateRender: false },
+              renderStart);
+            tl.to(previous,
+              { opacity: 1, xPercent: direction * -100, duration: transitionDuration, ease: handoffEase, overwrite: "auto" },
+              renderStart);
+            tl.set(previous, { opacity: 0 }, renderStart + transitionDuration);
+          } else if (transitionType === "scale_swap") {
+            tl.fromTo(clip,
+              { opacity: 0, scale: 1.06 },
+              { opacity: 1, scale: 1, duration: transitionDuration, ease: handoffEase, immediateRender: false },
+              renderStart);
+            tl.to(previous,
+              { opacity: 0, scale: 0.94, duration: transitionDuration, ease: handoffEase, overwrite: "auto" },
+              renderStart);
+          } else {
+            tl.fromTo(clip,
+              { opacity: 0 },
+              { opacity: 1, duration: transitionDuration, ease: "power1.inOut", immediateRender: false },
+              renderStart);
+            tl.to(previous,
+              { opacity: 0, duration: transitionDuration, ease: "power1.inOut", overwrite: "auto" },
+              renderStart);
+          }
+        } else {
+          tl.set(clip, { opacity: 1 }, renderStart);
+        }
+
+        var entranceStart = index > 0 && transitionDuration > 0 ? renderStart : beatStart + enterDelay;
+        var availableEntrance = index > 0 && transitionDuration > 0 ? transitionDuration : enterDuration;
+        var actualEnterDuration = Math.min(enterDuration, Math.max(0, availableEntrance));
+        var effectiveEnter = enter;
+        if (!enclosed && index > 0 && transitionDuration > 0) {
+          if ((transitionType === "push_left" || transitionType === "push_right")
+            && (enter === "slide_left" || enter === "slide_right")) effectiveEnter = "none";
+          if (transitionType === "scale_swap" && enter === "fade_scale") effectiveEnter = "none";
+          if (transitionType === "crossfade" && enter === "fade") effectiveEnter = "none";
+        }
+        if (effectiveEnter === "none") actualEnterDuration = 0;
+        var fromVars = sceneEnterVars(effectiveEnter, enclosed, layoutX, layoutY, contentCenterX, contentCenterY);
+        var toVars = sceneFinalVars(enclosed, layoutX, layoutY, contentCenterX, contentCenterY);
+        toVars.duration = actualEnterDuration;
+        toVars.ease = effectiveEnter === "none" ? "none" : enterEase;
+        // Establish the visual anchor at the exact entrance frame before tweening.
+        // A deferred fromTo() leaves the raw left/top positioned image visible on
+        // exact seeks (especially t=0), so its top-left corner appears at stage
+        // center until the entrance finishes.
+        tl.set(img, fromVars, entranceStart);
+        tl.to(img, toVars, entranceStart);
+
+        var holdStart = index === 0 ? beatStart + actualEnterDuration : Math.max(beatStart, transitionEnd);
+        var finalExitDuration = index === clips.length - 1 && exit === "fade" ? Math.min(exitDuration, Math.max(0, renderEnd - holdStart)) : 0;
+        var holdDuration = Math.max(0.1, renderEnd - holdStart - finalExitDuration);
+        var drift = Math.round(80 * intensity);
+        var holdVars = { duration: holdDuration, ease: "none" };
+
+        if (hold === "slow_pan_left") holdVars.x = layoutX - drift;
+        else if (hold === "slow_pan_right") holdVars.x = layoutX + drift;
+        else if (hold === "slow_pull_out") holdVars.scale = Math.max(0.9, 1 - intensity * 0.12);
+        else if (hold === "slow_push_in") holdVars.scale = 1 + intensity * 0.18;
+        else if (hold === "gentle_float") { holdVars.y = layoutY - Math.max(4, drift * 0.22); holdVars.ease = holdEase; }
+        else if (hold === "near_still") { holdVars.y = layoutY - Math.max(2, drift * 0.08); holdVars.ease = holdEase; }
+
+        if (hold !== "none") tl.to(img, holdVars, holdStart);
+        var emphasisLayer = clip.querySelector(".scene-emphasis");
+        if (emphasisLayer && emphasis !== "none") {
+          var emphasisStart = beatStart + Math.max(0, beatEnd - beatStart) * emphasisAt;
+          tl.fromTo(
+            emphasisLayer,
+            { opacity: 0, scale: 0.96 },
+            { opacity: emphasis === "pulse" ? 0.72 : 0.48, scale: 1, duration: emphasisDuration, ease: "power3.out", immediateRender: false },
+            emphasisStart);
+          tl.to(emphasisLayer, { opacity: 0, duration: Math.min(0.22, emphasisDuration), ease: "power2.in" }, emphasisStart + emphasisDuration);
+        }
+
+        clip.querySelectorAll(".support-layer").forEach(function(layer) {
+          var layerStart = beatStart + parseFloat(layer.dataset.layerStart || "0");
+          var layerDuration = parseFloat(layer.dataset.layerDuration || Math.max(0.1, beatEnd - layerStart));
+          var layerEnd = Math.min(beatEnd, layerStart + Math.max(0.1, layerDuration));
+          var layerScale = parseFloat(getComputedStyle(layer).getPropertyValue("--layer-scale") || "1");
+          var layerEnter = layer.dataset.layerEnter || "fade";
+          var layerExit = layer.dataset.layerExit || "fade";
+          var requestedEnterDuration = parseFloat(layer.dataset.layerEnterDuration || "0.4");
+          var requestedExitDuration = parseFloat(layer.dataset.layerExitDuration || "0.24");
+          var layerEnterDuration = Math.min(requestedEnterDuration, Math.max(0.12, layerEnd - layerStart));
+          var linesCarryEnter = layerEnter === "rise_lines" || layerEnter === "stagger_list";
+          if (linesCarryEnter) layerEnterDuration = Math.min(layerEnterDuration, 0.26);
+          var layerExitDuration = layerExit === "fade" ? Math.min(requestedExitDuration, Math.max(0, layerEnd - layerStart - layerEnterDuration)) : 0;
+          var layerEnterEase = layer.dataset.layerEnterEase || layerEase(layerEnter);
+          var layerFrom = layerEnterVars(layerEnter, layerScale);
+          var layerTo = { opacity: 1, x: 0, y: 0, scale: layerScale, duration: layerEnterDuration, ease: layerEnterEase, immediateRender: false };
+
+          tl.fromTo(layer, layerFrom, layerTo, layerStart);
+
+          if (layer.classList.contains("text-card")) {
+            var strategy = layer.dataset.cardOcclusion || "orbit";
+            var anchor = layer.dataset.cardAnchor || "right";
+            var handoffStart = Math.max(beatStart, layerStart - 0.16);
+            var restoreAt = Math.max(handoffStart, layerEnd - Math.max(0.28, layerExitDuration));
+            if (strategy === "handoff_hide") {
+              tl.to(img, { opacity: 0.14, scale: 0.9, duration: 0.3, ease: "power2.out", overwrite: "auto" }, handoffStart);
+              tl.to(img, { opacity: 1, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+            } else if (strategy === "takeover") {
+              // Card owns the stage: scene nearly exits, then returns after the board.
+              tl.to(img, { opacity: 0.08, scale: 0.82, duration: 0.36, ease: "power2.out", overwrite: "auto" }, handoffStart);
+              tl.to(img, { opacity: 1, scale: 1, duration: 0.32, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+            } else if (strategy === "deemphasize_scene") {
+              tl.to(img, { opacity: 0.48, scale: 0.94, duration: 0.28, ease: "power2.out", overwrite: "auto" }, handoffStart);
+              tl.to(img, { opacity: 1, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+            } else if (strategy === "shift_scene" || strategy === "split_stage") {
+              var cardOnLeft = anchor.indexOf("left") >= 0;
+              // Keep a clear gutter between the shifted micro-scene and a right-rail card
+              // that already respects safe_x — 260px left residual overlap after inward nudge.
+              var shiftX = cardOnLeft ? 320 : -320;
+              tl.to(img, { x: layoutX + shiftX, scale: strategy === "split_stage" ? 0.84 : 0.9, duration: 0.34, ease: "power2.out", overwrite: "auto" }, handoffStart);
+              tl.to(img, { x: layoutX, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+            }
+            // Relay: previous same-anchor cards soften so the new arrival owns attention.
+            if (layer.dataset.cardRelay === "1") {
+              var slot = parseInt(layer.dataset.cardRelaySlot || "0", 10);
+              if (slot > 0) {
+                clip.querySelectorAll('.text-card[data-card-relay="1"]').forEach(function(prev) {
+                  var prevSlot = parseInt(prev.dataset.cardRelaySlot || "0", 10);
+                  if (prevSlot < slot) {
+                    tl.to(prev, { opacity: 0.38, scale: 0.94, duration: 0.28, ease: "power2.out", overwrite: "auto" }, layerStart);
+                  }
+                });
+              }
+            }
+            var bar = layer.querySelector(".card-bar");
+            var isCenteredCard = layer.classList.contains("quote")
+              || layer.classList.contains("closing")
+              || layer.classList.contains("is-takeover");
+            if (bar) {
+              var barOrigin = isCenteredCard ? "center center" : "left center";
+              tl.set(bar, { scaleX: 0, transformOrigin: barOrigin }, layerStart);
+              tl.to(bar, { scaleX: 1, duration: 0.4, ease: "power3.out" }, layerStart + Math.max(0.28, layerEnterDuration * 0.65));
+            }
+            var title = layer.querySelector(".card-title");
+            var lines = layer.querySelectorAll(".card-line");
+            var marks = layer.querySelectorAll(".line-mark");
+            var ornaments = layer.querySelectorAll(".card-paper-ornament");
+            var ceremonialFrame = layer.querySelector(".card-ceremonial-frame");
+            var stagger = Math.max(0.03, Math.min(0.6, parseFloat(layer.dataset.layerStagger || "0.08")));
+            var typeInAt = layerStart + Math.max(0.18, layerEnterDuration * 0.45);
+            if (ceremonialFrame) {
+              tl.fromTo(
+                ceremonialFrame,
+                { opacity: 0, scale: 0.94 },
+                { opacity: 1, scale: 1, duration: 0.46, ease: "power3.out", immediateRender: false },
+                layerStart + 0.08);
+            }
+            if (ornaments.length) {
+              tl.fromTo(
+                ornaments,
+                { opacity: 0, scale: 0.72, rotation: -8 },
+                { opacity: 0.82, scale: 1, rotation: 0, duration: 0.38, ease: "back.out(1.5)", stagger: 0.05, immediateRender: false },
+                layerStart + 0.12);
+            }
+            if (layerEnter === "rise_lines" && lines.length) {
+              tl.fromTo(
+                lines,
+                { opacity: 0, y: 26 },
+                { opacity: 1, y: 0, duration: 0.34, ease: "power3.out", stagger: stagger, immediateRender: false },
+                layerStart + 0.18);
+            } else if (layerEnter === "stagger_list" && lines.length) {
+              tl.fromTo(
+                lines,
+                { opacity: 0, x: -30 },
+                { opacity: 1, x: 0, duration: 0.3, ease: "back.out(1.4)", stagger: { each: stagger, ease: "power1.in" }, immediateRender: false },
+                layerStart + 0.18);
+            } else {
+              // Shell first (visible empty board), then typography as one group — readable handoff.
+              if (title) tl.set(title, { opacity: 0, y: 18 }, layerStart);
+              if (lines.length) tl.set(lines, { opacity: 0, y: 28 }, layerStart);
+              if (marks.length) tl.set(marks, { opacity: 0, scale: 0.7 }, layerStart);
+              if (title) {
+                tl.to(title, { opacity: 1, y: 0, duration: 0.32, ease: "power3.out" }, typeInAt);
+              }
+              if (lines.length) {
+                tl.to(lines, { opacity: 1, y: 0, duration: 0.42, ease: "power3.out", stagger: 0 }, typeInAt + 0.08);
+              }
+              if (marks.length) {
+                tl.to(marks, { opacity: 1, scale: 1, duration: 0.28, ease: "power3.out", stagger: 0.04 }, typeInAt + 0.1);
+              }
+            }
+          }
+
+          if (layerExitDuration > 0) {
+            tl.to(layer, { opacity: 0, duration: layerExitDuration, ease: "power2.in" }, layerEnd - layerExitDuration);
+            tl.set(layer, { opacity: 0 }, layerEnd);
+          }
+        });
+
+        if (finalExitDuration > 0) {
+          tl.to(clip, { opacity: 0, duration: finalExitDuration, ease: exitEase }, renderEnd - finalExitDuration);
+          tl.set(clip, { opacity: 0 }, renderEnd);
+        }
+      });
+
+      window.__timelines["main"] = tl;`;
+}

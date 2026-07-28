@@ -1,0 +1,8 @@
+interface:
+  display_name: "BeatDirector"
+  short_description: "把配音 SRT 变成可审核、可复现的导演分镜与视频"
+  brand_color: "#315C4C"
+  default_prompt: "Use $beat-director to turn my voiced SRT and audio into a Chinese-reviewable beats.json plan. Re-run review after every storyboard change, wait for my explicit approval before generating assets, then stop for image acceptance before building or rendering."
+
+policy:
+  allow_implicit_invocation: true

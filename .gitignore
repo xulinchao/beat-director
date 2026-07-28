@@ -1,0 +1,47 @@
+# Runtime workspaces and local verification inputs
+workspaces/*
+!workspaces/.gitkeep
+fixtures/*
+!fixtures/.gitkeep
+
+# Local scratch directories and cloned references
+.tmp/
+.deps/
+/tmp/
+/temp/
+
+# HyperFrames caches, reports, and renders
+**/.generated/
+**/.thumbnails/
+**/.waveform-cache/
+**/output/
+**/snapshots/
+**/*.mp4
+**/*.mov
+**/*.webm
+
+# Package-manager dependencies and caches
+**/node_modules/
+.npm-cache/
+.pnpm-store/
+coverage/
+.cache/
+
+# Local uploads and secrets
+.uploads/
+.env
+.env.*
+!.env.example
+
+# Python and test caches
+**/__pycache__/
+**/.pytest_cache/
+*.py[cod]
+
+# Logs, editor state, and operating-system metadata
+*.log
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,47 @@
+# BeatDirector 参考文档（简体中文）
+
+`references/zh-CN/` 是 `references/` 英文知识库的平行中文版。文件名与英文版一致；JSON 字段名、枚举值、路径与代码标识符保持英文。
+
+## 目录
+
+| 文件 | 简介 |
+| --- | --- |
+| [rhythm.md](./rhythm.md) | 从 SRT 划分 Dramatic Beat 的节奏与时长规则 |
+| [director-system.md](./director-system.md) | Occam 导演脊柱：proposition、unit_plan、continuity 与验收顺序 |
+| [visual-system.md](./visual-system.md) | Preset、token 与组件皮肤的项目级视觉系统 |
+| [style-recommendation.md](./style-recommendation.md) | 题材中立的风格分析与 `visual_system` 推荐流程 |
+| [schema.md](./schema.md) | `beats.json` Schema 1.1 完整字段契约 |
+| [shot-bridge.md](./shot-bridge.md) | `visual_job` 与 `scene.composition` 的薄桥接与构图语法 |
+| [energy-system.md](./energy-system.md) | 六向动能（`energy_direction` + `energy_band`）与 motion 映射 |
+| [energy-rhythm.md](./energy-rhythm.md) | 全片能量节奏：消化窗口、重量预算与黄金静帧 |
+| [motion-system.md](./motion-system.md) | 五阶段动效契约与 HyperFrames/GSAP 编译规则 |
+| [metaphor-method.md](./metaphor-method.md) | 可演隐喻五步 brief 与门禁 |
+| [scene-layers.md](./scene-layers.md) | enclosed 场景层模型、支持层选择与遮挡策略 |
+| [cards.md](./cards.md) | 卡片类型、文案、遮挡、动效表与验收清单 |
+| [visual-modes.md](./visual-modes.md) | `full-image` 与 `enclosed` 模式选择与资产管线 |
+| [box-recipes.md](./box-recipes.md) | BOX 分阶段包装 recipe 目录（如 `slam-stack`） |
+| [recipe-intake.md](./recipe-intake.md) | 从 Shotcraft Gallery 纳入新 recipe 的反漂移协议 |
+| [codex-imagegen-integration.md](./codex-imagegen-integration.md) | Codex `image-gen` 作为 full-image 资产后端的工作流 |
+| [advanced-rhythm.md](./advanced-rhythm.md) | 高级节奏法则：预期、时间预算与叙事经济 |
+
+## 阅读顺序建议
+
+**默认先读根目录 `SKILL.md`。** 首次创建或纠正 `beats.json` 时，再读
+`schema.md` 的顶层与 Beat 骨架；其他文档仅在对应阶段卡住时打开：
+
+| 阶段 | 读 |
+|------|-----|
+| 分幕 + 三问 | `director-system.md`（精简节） |
+| 填字段 | `schema.md` |
+| 层编排 | `scene-layers.md`、`cards.md` |
+| 出图 | `visual-modes.md`、`shot-bridge.md` |
+
+进阶（非默认）：`energy-system.md`、`motion-system.md`、`box-recipes.md` 等见上表目录。
+
+旧版长链（勿作默认路径）：
+
+```text
+rhythm → director-system → schema → shot-bridge → energy-system → …
+```
+
+英文原版见 `references/` 根目录。

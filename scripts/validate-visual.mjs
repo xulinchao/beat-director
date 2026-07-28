@@ -1,0 +1,421 @@
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
+import { anchorPoint } from "../src/core/html-utils.mjs";
+import { readJson as readStoryboardJson, requireApproval, workspacePaths } from "../src/core/storyboard-io.mjs";
+
+const root = process.cwd();
+const beatsPath = path.join(root, "storyboard", "beats.json");
+const htmlPath = path.join(root, "index.html");
+const reportPath = path.join(root, "snapshots", "visual-collisions.json");
+const workspace = workspacePaths(root);
+
+const WARN_CARD_PRIMARY_RATIO = 0.08;
+const FAIL_CARD_PRIMARY_RATIO = 0.25;
+const WARN_PROP_PRIMARY_RATIO = 0.2;
+const WARN_SUPPORT_OVERLAP_RATIO = 0.25;
+const CAPTION_SAFE_HEIGHT = 220;
+const SAMPLE_SETTLE_SECONDS = 0.3;
+const DEFAULT_ENCLOSED_COLLISION_RECT = { x: 0.28, y: 0.18, w: 0.46, h: 0.68 };
+const DEFAULT_FULL_IMAGE_COLLISION_RECT = { x: 0, y: 0, w: 1, h: 1 };
+
+let warningCount = 0;
+let failureCount = 0;
+
+function fail(message, detail = {}) {
+  failureCount += 1;
+  console.error(`FAIL ${message}`);
+  return { level: "fail", message, ...detail };
+}
+
+function warn(message, detail = {}) {
+  warningCount += 1;
+  console.warn(`WARN ${message}`);
+  return { level: "warn", message, ...detail };
+}
+
+function area(box) {
+  return Math.max(0, box?.width || 0) * Math.max(0, box?.height || 0);
+}
+
+function intersection(a, b) {
+  if (!a || !b) return null;
+  const left = Math.max(a.left, b.left);
+  const top = Math.max(a.top, b.top);
+  const right = Math.min(a.right, b.right);
+  const bottom = Math.min(a.bottom, b.bottom);
+  const width = Math.max(0, right - left);
+  const height = Math.max(0, bottom - top);
+  return { left, top, right, bottom, width, height };
+}
+
+function ratio(numerator, denominator) {
+  return denominator > 0 ? numerator / denominator : 0;
+}
+
+function round(value) {
+  return Math.round(Number(value) * 1000) / 1000;
+}
+
+function roundBox(box) {
+  if (!box) return null;
+  return {
+    left: round(box.left),
+    top: round(box.top),
+    right: round(box.right),
+    bottom: round(box.bottom),
+    width: round(box.width),
+    height: round(box.height),
+  };
+}
+
+function toBox(rect) {
+  if (!rect) return null;
+  return {
+    left: rect.x,
+    top: rect.y,
+    right: rect.x + rect.width,
+    bottom: rect.y + rect.height,
+    width: rect.width,
+    height: rect.height,
+  };
+}
+
+function inCanvas(box, canvas) {
+  return box.left >= -1 && box.top >= -1 && box.right <= canvas.width + 1 && box.bottom <= canvas.height + 1;
+}
+
+function normalizedRectToBox(baseBox, rect) {
+  return {
+    left: baseBox.left + baseBox.width * rect.x,
+    top: baseBox.top + baseBox.height * rect.y,
+    right: baseBox.left + baseBox.width * (rect.x + rect.w),
+    bottom: baseBox.top + baseBox.height * (rect.y + rect.h),
+    width: baseBox.width * rect.w,
+    height: baseBox.height * rect.h,
+  };
+}
+
+function primaryCollisionBox(beat, primaryVisualBox, assetQuality = null) {
+  const rect = beat.scene?.collision_rect
+    || assetQuality?.opaque_bbox
+    || (beat.visual_mode === "enclosed" ? DEFAULT_ENCLOSED_COLLISION_RECT : DEFAULT_FULL_IMAGE_COLLISION_RECT);
+  return normalizedRectToBox(primaryVisualBox, {
+    x: Number(rect.x ?? 0),
+    y: Number(rect.y ?? 0),
+    w: Number(rect.w ?? 1),
+    h: Number(rect.h ?? 1),
+  });
+}
+
+function sampleTimesForBeat(beat) {
+  const times = new Set();
+  times.add(beat.start + beat.duration / 2);
+  times.add(Math.max(beat.start, beat.end - 0.4));
+  for (const layer of [...(beat.cards || []), ...(beat.props || []), ...(beat.effects || [])]) {
+    const layerStart = beat.start + Number(layer.start || 0) + SAMPLE_SETTLE_SECONDS;
+    if (layerStart >= beat.start && layerStart <= beat.end) times.add(layerStart);
+  }
+  return [...times].sort((a, b) => a - b);
+}
+
+async function loadPlaywright() {
+  try {
+    const mod = await import("playwright");
+    return mod.chromium ? mod : mod.default;
+  } catch (error) {
+    const require = createRequire(import.meta.url);
+    const candidatePaths = [
+      process.env.CODEX_NODE_MODULES,
+      process.env.NODE_PATH,
+      path.join(process.env.USERPROFILE || "", ".cache", "codex-runtimes", "codex-primary-runtime", "dependencies", "node", "node_modules"),
+    ].filter(Boolean);
+    for (const candidate of candidatePaths) {
+      try {
+        const resolved = require.resolve("playwright", { paths: [candidate] });
+        const mod = await import(pathToFileURL(resolved).href);
+        return mod.chromium ? mod : mod.default;
+      } catch {
+        // Try the next known dependency location.
+      }
+    }
+    console.error("FAIL playwright is required for visual validation.");
+    console.error("Install it in the workspace or run this validator in an environment where Playwright is available.");
+    console.error(`Original error: ${error.code || error.message}`);
+    process.exit(1);
+  }
+}
+
+async function setTimelineTime(page, time) {
+  await page.evaluate(async (seconds) => {
+    await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    const timeline = window.__timelines?.main;
+    if (timeline?.time) timeline.time(seconds, false);
+    const audio = document.querySelector("audio");
+    if (audio) audio.currentTime = seconds;
+    await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  }, time);
+}
+
+async function collectBoxes(page, beatId) {
+  return page.evaluate((id) => {
+    function attrs(node, names) {
+      const out = {};
+      for (const name of names) out[name] = node.getAttribute(name);
+      return out;
+    }
+
+    function box(node) {
+      const rect = node.getBoundingClientRect();
+      return {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+      };
+    }
+
+    function visible(node) {
+      const style = getComputedStyle(node);
+      return Number(style.opacity || 0) > 0.01 && style.display !== "none" && style.visibility !== "hidden";
+    }
+
+    const clip = document.getElementById(id);
+    if (!clip) return null;
+    const primary = clip.querySelector(".primary-scene");
+    const cards = [...clip.querySelectorAll(".text-card")].filter(visible).map((node, index) => ({
+      kind: "card",
+      index,
+      id: node.id || node.dataset.cardId || `card_${index}`,
+      attrs: attrs(node, ["data-card-occlusion", "data-card-anchor", "data-card-relay", "data-layer-start", "data-layer-duration"]),
+      box: box(node),
+    }));
+    const props = [...clip.querySelectorAll(".prop-layer")].filter(visible).map((node, index) => ({
+      kind: "prop",
+      index,
+      id: node.id || `prop_${index}`,
+      attrs: attrs(node, ["data-layer-start", "data-layer-duration"]),
+      box: box(node),
+    }));
+    const effects = [...clip.querySelectorAll(".effect-layer")].filter(visible).map((node, index) => ({
+      kind: "effect",
+      index,
+      id: node.id || `effect_${index}`,
+      attrs: attrs(node, ["data-layer-start", "data-layer-duration"]),
+      box: box(node),
+    }));
+    return {
+      primary: primary ? { kind: "primary", box: box(primary) } : null,
+      cards,
+      props,
+      effects,
+    };
+  }, beatId);
+}
+
+function checkSample({ beat, time, boxes, canvas, assetQuality }) {
+  const issues = [];
+  if (!boxes?.primary?.box) {
+    issues.push(fail(`${beat.beat_id} has no primary scene box at ${round(time)}s`, { beat_id: beat.beat_id, time: round(time) }));
+    return issues;
+  }
+
+  const primaryVisual = toBox(boxes.primary.box);
+  const primary = primaryCollisionBox(beat, primaryVisual, assetQuality);
+  const caption = { left: 0, top: canvas.height - CAPTION_SAFE_HEIGHT, right: canvas.width, bottom: canvas.height, width: canvas.width, height: CAPTION_SAFE_HEIGHT };
+  const geometryDetail = {
+    beat_id: beat.beat_id,
+    time: round(time),
+    primary_visual_box: roundBox(primaryVisual),
+    primary_collision_box: roundBox(primary),
+  };
+
+  if (beat.visual_mode === "full-image" && !beat.scene?.allow_letterbox) {
+    const coversCanvas = primaryVisual.left <= 1
+      && primaryVisual.top <= 1
+      && primaryVisual.right >= canvas.width - 1
+      && primaryVisual.bottom >= canvas.height - 1;
+    if (!coversCanvas) {
+      issues.push(fail(`${beat.beat_id} full-image does not cover the canvas at ${round(time)}s`, geometryDetail));
+    }
+  }
+
+  if (beat.visual_mode === "enclosed" && !boxes.cards.length) {
+    const alphaCentroid = assetQuality?.alpha_centroid;
+    const centerX = alphaCentroid
+      ? primaryVisual.left + primaryVisual.width * ((Number(alphaCentroid.x) + 1) / 2)
+      : (primary.left + primary.right) / 2;
+    const centerY = alphaCentroid
+      ? primaryVisual.top + primaryVisual.height * ((Number(alphaCentroid.y) + 1) / 2)
+      : (primary.top + primary.bottom) / 2;
+    const stageAnchor = anchorPoint(beat.layout?.anchor || "center");
+    const expectedX = canvas.width * (Number.parseFloat(stageAnchor.left) / 100)
+      + Number(beat.layout?.x || 0);
+    const expectedY = canvas.height * (Number.parseFloat(stageAnchor.top) / 100)
+      + Number(beat.layout?.y || 0);
+    const toleranceX = canvas.width * 0.08;
+    const toleranceY = canvas.height * 0.08;
+    if (Math.abs(centerX - expectedX) > toleranceX || Math.abs(centerY - expectedY) > toleranceY) {
+      issues.push(warn(`${beat.beat_id} enclosed primary anchor misses its declared stage position at ${round(time)}s`, {
+        ...geometryDetail,
+        center: { x: round(centerX), y: round(centerY) },
+        expected_center: { x: round(expectedX), y: round(expectedY) },
+      }));
+    }
+  }
+
+  for (const [index, card] of boxes.cards.entries()) {
+    const cardBox = toBox(card.box);
+    const overlap = area(intersection(cardBox, primary));
+    const cardArea = area(cardBox);
+    const overlapCardRatio = ratio(overlap, cardArea);
+    const strategy = card.attrs["data-card-occlusion"] || "orbit";
+    // takeover / handoff_hide / deemphasize: scene yields; geometric overlap is expected.
+    const allowPrimaryOverlap = ["handoff_hide", "deemphasize_scene", "takeover"].includes(strategy);
+    const detail = {
+      beat_id: beat.beat_id,
+      time: round(time),
+      layer: `card[${index}]`,
+      strategy,
+      overlap_card_ratio: round(overlapCardRatio),
+      card_box: roundBox(cardBox),
+      primary_collision_box: roundBox(primary),
+      primary_visual_box: roundBox(primaryVisual),
+    };
+
+    if (!inCanvas(cardBox, canvas)) {
+      issues.push(fail(`${beat.beat_id} card[${index}] is outside canvas at ${round(time)}s`, detail));
+    }
+    if (area(intersection(cardBox, caption)) > 0) {
+      issues.push(fail(`${beat.beat_id} card[${index}] enters caption safe area at ${round(time)}s`, detail));
+    }
+    if (!allowPrimaryOverlap && overlapCardRatio > FAIL_CARD_PRIMARY_RATIO) {
+      issues.push(fail(`${beat.beat_id} card[${index}] overlaps primary scene too much at ${round(time)}s`, detail));
+    } else if (!allowPrimaryOverlap && overlapCardRatio > WARN_CARD_PRIMARY_RATIO) {
+      issues.push(warn(`${beat.beat_id} card[${index}] overlaps primary scene at ${round(time)}s`, detail));
+    }
+  }
+
+  for (const [index, prop] of boxes.props.entries()) {
+    const propBox = toBox(prop.box);
+    const overlap = area(intersection(propBox, primary));
+    const propArea = area(propBox);
+    const overlapPropRatio = ratio(overlap, propArea);
+    const detail = {
+      beat_id: beat.beat_id,
+      time: round(time),
+      layer: `prop[${index}]`,
+      overlap_prop_ratio: round(overlapPropRatio),
+      prop_box: roundBox(propBox),
+      primary_collision_box: roundBox(primary),
+      primary_visual_box: roundBox(primaryVisual),
+    };
+    if (!inCanvas(propBox, canvas)) {
+      issues.push(warn(`${beat.beat_id} prop[${index}] is outside canvas at ${round(time)}s`, detail));
+    }
+    if (overlapPropRatio > WARN_PROP_PRIMARY_RATIO) {
+      issues.push(warn(`${beat.beat_id} prop[${index}] overlaps primary scene at ${round(time)}s`, detail));
+    }
+  }
+
+  const supports = [...boxes.cards.map((item, index) => ({ ...item, label: `card[${index}]` })), ...boxes.props.map((item, index) => ({ ...item, label: `prop[${index}]` }))];
+  // Relay stacks: same-anchor mini-cards with previous softened count as one secondary focus.
+  const relayCards = supports.filter((item) => item.kind === "card" && item.attrs?.["data-card-relay"] === "1");
+  const nonRelay = supports.filter((item) => !(item.kind === "card" && item.attrs?.["data-card-relay"] === "1"));
+  // Left/right duel: opposite rails are one contrast stage.
+  const duelLeft = nonRelay.filter((item) => item.kind === "card" && String(item.attrs?.["data-card-anchor"] || "").includes("left"));
+  const duelRight = nonRelay.filter((item) => item.kind === "card" && String(item.attrs?.["data-card-anchor"] || "").includes("right"));
+  const duelPair = duelLeft.length && duelRight.length;
+  const duelIds = new Set([
+    ...duelLeft.map((item) => item.label),
+    ...duelRight.map((item) => item.label),
+  ]);
+  const remaining = nonRelay.filter((item) => !(duelPair && duelIds.has(item.label)));
+  const focusCount = remaining.length
+    + (relayCards.length ? 1 : 0)
+    + (duelPair ? 1 : 0);
+  if (focusCount > 1) {
+    issues.push(warn(`${beat.beat_id} has ${focusCount} visible secondary-focus candidates at ${round(time)}s`, {
+      beat_id: beat.beat_id,
+      time: round(time),
+      layers: supports.map((item) => item.label),
+      relay_collapsed: relayCards.length > 1,
+      duel_collapsed: Boolean(duelPair),
+    }));
+  }
+  for (let i = 0; i < supports.length; i += 1) {
+    for (let j = i + 1; j < supports.length; j += 1) {
+      const a = supports[i];
+      const b = supports[j];
+      const aBox = toBox(a.box);
+      const bBox = toBox(b.box);
+      const overlap = area(intersection(aBox, bBox));
+      const overlapRatio = Math.max(ratio(overlap, area(aBox)), ratio(overlap, area(bBox)));
+      if (overlapRatio > WARN_SUPPORT_OVERLAP_RATIO) {
+        issues.push(warn(`${beat.beat_id} support layers overlap at ${round(time)}s`, {
+          beat_id: beat.beat_id,
+          time: round(time),
+          layers: [a.label, b.label],
+          overlap_ratio: round(overlapRatio),
+          first_box: roundBox(aBox),
+          second_box: roundBox(bBox),
+        }));
+      }
+    }
+  }
+
+  return issues;
+}
+
+const storyboard = hydrateStoryboard(readStoryboardJson(beatsPath));
+requireApproval(root, storyboard);
+const beats = storyboard.beats || [];
+const canvas = storyboard.canvas || { width: 1440, height: 1080 };
+const assetManifest = readStoryboardJson(workspace.assetManifest);
+const assetQualityByPath = new Map(
+  (assetManifest.assets || []).map((asset) => [asset.path, asset.quality || null]),
+);
+
+if (!fs.existsSync(htmlPath)) {
+  console.error("FAIL index.html is required. Run the HyperFrames builder first.");
+  process.exit(1);
+}
+
+const { chromium } = await loadPlaywright();
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: canvas.width, height: canvas.height }, deviceScaleFactor: 1 });
+const issues = [];
+
+try {
+  await page.goto(pathToFileURL(htmlPath).href);
+  await page.waitForLoadState("load");
+
+  for (const beat of beats) {
+    for (const time of sampleTimesForBeat(beat)) {
+      await setTimelineTime(page, time);
+      const boxes = await collectBoxes(page, beat.beat_id);
+      issues.push(...checkSample({
+        beat,
+        time,
+        boxes,
+        canvas,
+        assetQuality: assetQualityByPath.get(beat.scene?.image_file) || null,
+      }));
+    }
+  }
+} finally {
+  await browser.close();
+}
+
+fs.mkdirSync(path.dirname(reportPath), { recursive: true });
+fs.writeFileSync(reportPath, JSON.stringify({ issues, warning_count: warningCount, failure_count: failureCount }, null, 2), "utf8");
+
+if (failureCount) {
+  console.error(`FAIL visual validation found ${failureCount} failure(s), ${warningCount} warning(s). Report: ${path.relative(root, reportPath)}`);
+  process.exit(1);
+}
+
+const suffix = warningCount ? `, ${warningCount} warning(s)` : "";
+console.log(`OK visual collision checks for ${beats.length} beats${suffix}. Report: ${path.relative(root, reportPath)}`);

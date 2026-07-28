@@ -1,0 +1,466 @@
+import { analyzeAestheticQuality } from "../visual-system/aesthetic-quality.mjs";
+import { analyzePromptSet } from "./shot-prompt-builder.mjs";
+import {
+  analyzeCompositionSequence,
+  compositionBalanceRegion,
+  resolveShotBridge,
+  validateShotBridge,
+} from "./shot-bridge.mjs";
+import {
+  hasStageSpaceConsumer,
+  isSignificantStageBias,
+} from "./stage-placement.mjs";
+import {
+  CARD_BAND_TIMING,
+  cardEnterSpan,
+  cardMinGap,
+  resolveEnergyBand,
+} from "../motion-system/card-motion-table.mjs";
+import { fitCardWidth } from "../components/hyperframes-layers.mjs";
+
+function dominantRatio(values) {
+  if (!values.length) return 0;
+  const counts = new Map();
+  for (const value of values) counts.set(value, (counts.get(value) || 0) + 1);
+  return Math.max(...counts.values()) / values.length;
+}
+
+export function analyzeStoryboardQuality(storyboard) {
+  const beats = storyboard.beats || [];
+  const issues = [];
+  const add = (code, message, severity = "warning", beatId = null) => issues.push({
+    code,
+    severity,
+    message,
+    beat_id: beatId,
+  });
+
+  if (!String(storyboard.canvas_rationale || "").trim()) {
+    add("canvas_rationale_missing", "未记录画布比例的选择理由，审核者无法判断尺寸是否来自用户决定。", "error");
+  }
+  if (!String(storyboard.style_rationale || "").trim()) {
+    add("style_rationale_missing", "未记录风格选择理由，style_anchor 只有结论，没有取舍依据。", "error");
+  }
+  // Semantic-layer experiment fields are archived research only — not Schema 1.1 formal path.
+  if (storyboard.directing_plan?.visual_argument) {
+    add(
+      "visual_argument_archived",
+      "directing_plan.visual_argument 属于已归档的语义分层实验，不是正式默认工作流。请移除该开关；原则见 docs/semantic-layer-experiment.zh-CN.md。",
+      "warning",
+    );
+  }
+  const semanticLogicBeats = beats.filter((beat) => beat.visual_logic);
+  if (semanticLogicBeats.length) {
+    add(
+      "visual_logic_archived",
+      `${semanticLogicBeats.map((beat) => beat.beat_id).join("、")} 仍含 visual_logic。该字段已从正式流程撤回，请删掉或仅保留在研究工作区。`,
+      "warning",
+    );
+  }
+  const semanticRoleProps = beats.flatMap((beat) =>
+    (beat.props || [])
+      .filter((prop) => prop.semantic_role)
+      .map((prop) => `${beat.beat_id}/${prop.id}`));
+  if (semanticRoleProps.length) {
+    add(
+      "semantic_role_archived",
+      `${semanticRoleProps.join("、")} 仍声明 semantic_role。道具语义角色强绑定已撤回，请移除该字段。`,
+      "warning",
+    );
+  }
+  if (beats[0] && Number(beats[0].duration) > 4) {
+    const firstLayerChange = [...(beats[0].props || []), ...(beats[0].cards || []), ...(beats[0].effects || [])]
+      .map((item) => Number(item.start))
+      .filter((value) => Number.isFinite(value) && value > 0)
+      .sort((a, b) => a - b)[0];
+    if (!Number.isFinite(firstLayerChange) || firstLayerChange > 3) {
+      add("hook_too_long", `首镜持续 ${Number(beats[0].duration).toFixed(3)}s，且 3s 内没有声明新的视觉层变化。`);
+    }
+  }
+
+  const bridgeConfig = storyboard.directing_plan?.shot_bridge || null;
+  const bridges = beats.map((beat) => resolveShotBridge(beat, storyboard));
+  for (const beat of beats) issues.push(...validateShotBridge(beat, storyboard));
+  if (bridgeConfig?.enabled) {
+    const UNIT_PLANS = new Set(["integrated", "sequential"]);
+    const CONTINUITIES = new Set(["carry", "transform", "new", "none"]);
+    let missingUnit = 0;
+    let missingContinuity = 0;
+    let sequentialCount = 0;
+    for (const beat of beats) {
+      if (beat.scene?.type === "board") continue;
+      const unit = beat.director?.unit_plan;
+      const continuity = beat.director?.continuity;
+      if (!UNIT_PLANS.has(unit)) missingUnit += 1;
+      if (unit === "sequential") sequentialCount += 1;
+      if (!CONTINUITIES.has(continuity)) missingContinuity += 1;
+      if (unit && !UNIT_PLANS.has(unit)) {
+        add("unit_plan_invalid", `unit_plan 无效：${unit}（允许 integrated|sequential）。`, "warning", beat.beat_id);
+      }
+      if (continuity && !CONTINUITIES.has(continuity)) {
+        add("continuity_invalid", `continuity 无效：${continuity}（允许 carry|transform|new|none）。`, "warning", beat.beat_id);
+      }
+    }
+    if (missingUnit) {
+      add(
+        "unit_plan_missing",
+        `${missingUnit} 个非 board 镜头未声明 director.unit_plan（integrated|sequential）。见 references/director-system.md。`,
+        "warning",
+      );
+    }
+    if (missingContinuity && beats.length >= 2) {
+      add(
+        "continuity_missing",
+        `${missingContinuity} 个非 board 镜头未声明 director.continuity（carry|transform|new|none）。见 references/director-system.md。`,
+        "warning",
+      );
+    }
+    if (beats.length >= 5 && sequentialCount > Math.ceil(beats.length / 3)) {
+      add(
+        "unit_plan_sequential_share",
+        `sequential 群像/分时镜 ${sequentialCount}/${beats.length}；默认应 integrated，sequential 仅用于必须按时建立含义的镜头。`,
+        "warning",
+      );
+    }
+  }
+  if (bridgeConfig?.enabled && bridgeConfig.require_explicit !== false) {
+    const missingBridge = beats.filter((beat, index) =>
+      beat.scene?.type !== "board" && !bridges[index]);
+    if (missingBridge.length) {
+      add(
+        "shot_bridge_missing",
+        `${missingBridge.length}/${beats.length} 个非 board 镜头缺少 visual_job＋scene.composition 桥接决定。`,
+        "error",
+      );
+    }
+  }
+  const signatures = bridges.map((bridge) => bridge?.signature).filter(Boolean);
+  const maxSignatureShare = Number(bridgeConfig?.max_signature_share ?? 0.4);
+  if (signatures.length >= 4 && dominantRatio(signatures) > maxSignatureShare) {
+    add(
+      "composition_signature_repetition",
+      `超过 ${(maxSignatureShare * 100).toFixed(0)}% 的已桥接镜头使用同一组构图参数；应改变空间组织，而不只是更换内容。`,
+    );
+  }
+  const maxConsecutive = Number(bridgeConfig?.max_consecutive_signature ?? 2);
+  if (signatures.length >= maxConsecutive + 1) {
+    let run = 1;
+    for (let index = 1; index < bridges.length; index += 1) {
+      const current = bridges[index]?.signature;
+      const previous = bridges[index - 1]?.signature;
+      run = current && current === previous ? run + 1 : 1;
+      if (current && run > maxConsecutive) {
+        add(
+          "composition_signature_run",
+          `${beats[index - run + 1].beat_id}–${beats[index].beat_id} 连续使用同一组构图参数；镜头之间需要可见变化。`,
+        );
+        break;
+      }
+    }
+  }
+  const maxDimensionShare = Number(bridgeConfig?.max_dimension_share ?? 0.75);
+  const dimensionValues = {
+    mass_count: bridges.map((bridge) => bridge?.composition?.mass_count).filter(Boolean),
+    hierarchy: bridges.map((bridge) => bridge?.composition?.hierarchy).filter(Boolean),
+    spatial_relation: bridges.map((bridge) => bridge?.composition?.spatial_relation).filter(Boolean),
+    flow_axis: bridges.map((bridge) => bridge?.composition?.flow?.axis).filter(Boolean),
+    depth: bridges.map((bridge) => bridge?.composition?.depth).filter(Boolean),
+    balance_region: bridges.map((bridge) => bridge?.composition)
+      .filter(Boolean)
+      .map(compositionBalanceRegion),
+  };
+  const stagnant = Object.entries(dimensionValues)
+    .filter(([, values]) => values.length >= 6 && dominantRatio(values) > maxDimensionShare)
+    .map(([name]) => name);
+  if (stagnant.length) {
+    add(
+      "composition_dimension_stagnation",
+      `构图维度长期不变：${stagnant.join("、")}；请检查这是连续性决定还是默认值惯性。`,
+    );
+  }
+  const sequenceMetrics = analyzeCompositionSequence(
+    bridges.map((bridge, index) => ({
+      beat_id: beats[index]?.beat_id,
+      composition: bridge?.composition,
+    })).filter((plan) => plan.composition),
+  );
+  const maxCenteredShare = Number(bridgeConfig?.max_centered_share ?? 0.4);
+  if (sequenceMetrics.beat_count >= 5 && sequenceMetrics.centered_ratio > maxCenteredShare) {
+    add(
+      "composition_centered_share",
+      `视觉重心接近画面中心的镜头占 ${(sequenceMetrics.centered_ratio * 100).toFixed(0)}%，超过 ${(maxCenteredShare * 100).toFixed(0)}% 的项目阈值。`,
+    );
+  }
+  const maxCenteredRun = Number(bridgeConfig?.max_centered_run ?? 2);
+  if (sequenceMetrics.max_centered_run > maxCenteredRun) {
+    add(
+      "composition_centered_run",
+      `连续 ${sequenceMetrics.max_centered_run} 镜视觉重心接近中心，超过连续 ${maxCenteredRun} 镜的阈值。`,
+    );
+  }
+  const maxEmblemShare = Number(bridgeConfig?.max_center_emblem_share ?? 0.2);
+  if (sequenceMetrics.beat_count >= 5 && sequenceMetrics.center_emblem_high_ratio > maxEmblemShare) {
+    add(
+      "composition_center_emblem_risk",
+      `高居中徽章风险镜头占 ${(sequenceMetrics.center_emblem_high_ratio * 100).toFixed(0)}%，超过 ${(maxEmblemShare * 100).toFixed(0)}% 的项目阈值。`,
+    );
+  }
+  const maxEmblemRun = Number(bridgeConfig?.max_center_emblem_run ?? 1);
+  if (sequenceMetrics.max_center_emblem_run > maxEmblemRun) {
+    add(
+      "composition_center_emblem_run",
+      `连续 ${sequenceMetrics.max_center_emblem_run} 镜具有高居中徽章风险。`,
+    );
+  }
+  const maxEmblemLikeShare = Number(bridgeConfig?.max_emblem_like_share ?? 0.4);
+  if (sequenceMetrics.beat_count >= 5 && sequenceMetrics.emblem_like_ratio > maxEmblemLikeShare) {
+    add(
+      "composition_emblem_like_share",
+      `具有封闭徽章结构的镜头占 ${(sequenceMetrics.emblem_like_ratio * 100).toFixed(0)}%，超过 ${(maxEmblemLikeShare * 100).toFixed(0)}% 的项目阈值；即使偏离中心，也可能仍像移动后的贴纸。`,
+    );
+  }
+  const maxEmblemLikeRun = Number(bridgeConfig?.max_emblem_like_run ?? 2);
+  if (sequenceMetrics.max_emblem_like_run > maxEmblemLikeRun) {
+    add(
+      "composition_emblem_like_run",
+      `连续 ${sequenceMetrics.max_emblem_like_run} 镜具有封闭徽章结构，超过连续 ${maxEmblemLikeRun} 镜的阈值。`,
+    );
+  }
+
+  const missingIntent = beats.filter((beat) => !String(beat.director?.shot_intent || "").trim());
+  if (missingIntent.length) {
+    add("shot_intent_missing", `${missingIntent.length}/${beats.length} 个镜头未说明“为什么采用这个景别、构图或运动”。`);
+  }
+  const missingShotSize = beats.filter((beat) => !String(beat.director?.shot_size || "").trim());
+  if (missingShotSize.length) {
+    add("shot_size_missing", `${missingShotSize.length}/${beats.length} 个镜头未声明景别，无法自动检查景别节奏与重复。`);
+  }
+  if (beats.length >= 5 && !beats.some((beat) => beat.director?.hero_moment === true)) {
+    add("hero_moment_missing", "没有声明视觉高潮镜头，成片容易从头到尾保持同一权重。");
+  }
+  for (const beat of beats.filter((item) => item.director?.hero_moment === true)) {
+    const spec = beat.director?.shot_spec || {};
+    const missing = ["subject", "subject_motion", "scene", "spatial_framing", "camera"]
+      .filter((field) => !String(spec[field] || "").trim());
+    if (missing.length) {
+      add(
+        "hero_shot_spec_incomplete",
+        `Hero 镜头缺少完整 shot_spec：${missing.join("、")}。`,
+        "error",
+        beat.beat_id,
+      );
+    }
+  }
+
+  const framingSignatures = beats.map((beat) => {
+    const layout = beat.layout || {};
+    return `${layout.anchor || "center"}:${Number(layout.scale ?? 1).toFixed(2)}`;
+  });
+  if (beats.length >= 4 && dominantRatio(framingSignatures) > 0.7) {
+    add("framing_repetition", "超过 70% 的镜头使用相同锚点与主体尺寸，景别节奏可能单调。");
+  }
+
+  for (const beat of beats) {
+    if (beat.scene?.type === "board") continue;
+    if (!isSignificantStageBias(beat.layout || {})) continue;
+    if (hasStageSpaceConsumer(beat)) continue;
+    const layout = beat.layout || {};
+    add(
+      "layout_stage_bias_without_consumer",
+      `${beat.beat_id}: layout 偏移 (x=${Number(layout.x || 0)}, y=${Number(layout.y || 0)}) 但没有卡片/道具/遮挡策略消费留白。composition.balance 只服务生图；最终舞台默认光学居中，勿用永久 layout 偏置制造空挂。`,
+      "warning",
+      beat.beat_id,
+    );
+  }
+
+  const holdMotions = beats.map((beat) => beat.motion?.hold || "none");
+  if (beats.length >= 4 && dominantRatio(holdMotions) > 0.7) {
+    add("motion_repetition", "超过 70% 的镜头使用同一种保持动画，运动可能只是装饰而非叙事。");
+  }
+
+  const shotSizes = beats.map((beat) => beat.director?.shot_size || "");
+  for (let index = 2; index < shotSizes.length; index += 1) {
+    if (shotSizes[index] && shotSizes[index] === shotSizes[index - 1] && shotSizes[index] === shotSizes[index - 2]) {
+      add("shot_size_run", `${beats[index - 2].beat_id}–${beats[index].beat_id} 连续使用相同景别。`);
+      break;
+    }
+  }
+  const durations = beats.map((beat) => Number(beat.duration));
+  for (let index = 2; index < durations.length; index += 1) {
+    if (durations.slice(index - 2, index + 1).every((value) => Math.abs(value - durations[index]) <= 0.25)) {
+      add("duration_rhythm_flat", `${beats[index - 2].beat_id}–${beats[index].beat_id} 镜头时长过于平均，缺少节奏差。`);
+      break;
+    }
+  }
+  const transitionTypes = new Set(
+    beats.map((beat) => beat.transition_in?.type).filter((type) => type && type !== "none"),
+  );
+  if (transitionTypes.size > 3) add("transition_vocabulary_large", `使用了 ${transitionTypes.size} 种转场；建议限制为 2–3 种。`);
+
+  const missingEnergy = beats.filter((beat) => {
+    const band = String(beat.director?.energy_band || "").trim();
+    const direction = String(beat.director?.energy_direction || "").trim();
+    return !band || !direction;
+  });
+  if (beats.length >= 3 && missingEnergy.length) {
+    add(
+      "energy_fields_missing",
+      `${missingEnergy.length}/${beats.length} 个镜头缺少 energy_direction 或 energy_band；hydrate 无法按能量带设定默认强度与入场节奏。`,
+    );
+  }
+  const highSlams = beats.filter((beat) =>
+    beat.director?.energy_direction === "slam" && beat.director?.energy_band === "high");
+  if (highSlams.length > 3) {
+    add(
+      "energy_high_slam_spam",
+      `全片有 ${highSlams.length} 个 high+slam 镜头；重拳过多会互相取消，建议 ≤3。`,
+    );
+  }
+  const takeoverCards = beats.flatMap((beat) =>
+    (beat.cards || []).filter((card) => card.occlusion_strategy === "takeover"));
+  if (takeoverCards.length > 2) {
+    add(
+      "takeover_quota_exceeded",
+      `全片有 ${takeoverCards.length} 张 takeover 卡；交棒独占舞台建议 ≤2，否则“原文登场”不再有重量。`,
+    );
+  }
+  const boardBeats = beats.filter((beat) => beat.scene?.type === "board");
+  if (beats.length >= 3 && boardBeats.length > Math.ceil(beats.length / 3)) {
+    add(
+      "board_quota_exceeded",
+      `board 动画镜 ${boardBeats.length}/${beats.length}；建议 ≤1/3，避免整片变成字卡幻灯片。`,
+    );
+  }
+
+  for (const beat of beats) {
+    const cards = beat.cards || [];
+    if (!cards.length) continue;
+    const band = resolveEnergyBand(beat.director || {});
+    const timing = CARD_BAND_TIMING[band];
+    for (const card of cards) {
+      const anchor = card.anchor || (card.occlusion_strategy === "takeover" ? "center" : "right");
+      const anchorRatio = {
+        left: 0.24,
+        "left-third": 0.33,
+        "top-left": 0.24,
+        "bottom-left": 0.24,
+        right: 0.76,
+        "right-third": 0.67,
+        "top-right": 0.76,
+        "bottom-right": 0.76,
+      }[anchor];
+      if (Number.isFinite(anchorRatio)) {
+        const canvasWidth = Number(storyboard.canvas?.width || 1440);
+        const safeX = Number(storyboard.visual_system?.tokens?.spacing?.safe_x || 72);
+        const cardWidth = fitCardWidth(card, card.lines || (card.text ? [card.text] : []));
+        const centerX = canvasWidth * anchorRatio + Number(card.x || 0);
+        const edgeMargin = anchorRatio < 0.5
+          ? centerX - cardWidth / 2
+          : canvasWidth - (centerX + cardWidth / 2);
+        if (edgeMargin < safeX) {
+          add(
+            "card_safe_margin_breached",
+            `${beat.beat_id}/${card.id}: 卡片距离画布${anchorRatio < 0.5 ? "左" : "右"}边仅约 ${Math.round(edgeMargin)}px，小于安全边距 ${safeX}px。侧卡应守住边界呼吸，不要靠外移偏移量顶边。`,
+            "warning",
+            beat.beat_id,
+          );
+        }
+      }
+      if (card.type === "quote") continue;
+      for (const line of card.lines || []) {
+        const text = String(line ?? "").trim();
+        // ~240–300px rail ≈ 12–14 CJK glyphs at card size; longer lines force wrap or overflow.
+        if ([...text].length > 14) {
+          add(
+            "card_line_too_long",
+            `${beat.beat_id}/${card.id}: 行「${text.slice(0, 18)}…」超过约 14 字。默认单行左→右阅读；请缩短文案或拆成两个记忆点，不要靠折行躲遮挡。`,
+            "warning",
+            beat.beat_id,
+          );
+        }
+      }
+    }
+    const sorted = cards
+      .map((card) => ({ card, start: Number(card.start ?? 0) }))
+      .sort((a, b) => a.start - b.start);
+    for (let index = 1; index < sorted.length; index += 1) {
+      const prev = sorted[index - 1];
+      const next = sorted[index];
+      const gap = next.start - prev.start;
+      const minGap = cardMinGap(prev.card, band);
+      const prevAnchor = prev.card.occlusion_strategy === "takeover"
+        ? (prev.card.anchor || "center")
+        : (prev.card.anchor || "right");
+      const nextAnchor = next.card.occlusion_strategy === "takeover"
+        ? (next.card.anchor || "center")
+        : (next.card.anchor || "right");
+      const oppositeRails = new Set([prevAnchor, nextAnchor]);
+      // Speech-timed left/right duel is allowed to arrive faster than same-rail machine-gun.
+      if (oppositeRails.has("left") && oppositeRails.has("right")) continue;
+      if (gap < minGap) {
+        add(
+          "card_gap_too_tight",
+          `${beat.beat_id}: 卡片 ${prev.card.id} → ${next.card.id} 入场间隔 ${gap.toFixed(2)}s，小于“入场+落定”预算 ${minGap.toFixed(2)}s（${band} 带）。连打没有呼吸会读成机枪。`,
+          "warning",
+          beat.beat_id,
+        );
+      }
+    }
+    const last = sorted.at(-1);
+    const beatDuration = Number(beat.duration);
+    if (last && Number.isFinite(beatDuration) && beatDuration > 0) {
+      const visibleEnd = Math.min(
+        beatDuration,
+        last.start + Number(last.card.duration ?? (beatDuration - last.start)),
+      );
+      const holdAfter = Number(last.card.motion?.hold_after ?? timing.hold_after);
+      const rest = visibleEnd - (last.start + cardEnterSpan(last.card, band));
+      if (rest < holdAfter) {
+        add(
+          "card_landing_no_rest",
+          `${beat.beat_id}: 卡片 ${last.card.id} 落定后仅剩 ${rest.toFixed(2)}s 可读静止，低于 ${band} 带要求的 ${holdAfter}s。落定即切等于没落定。`,
+          "warning",
+          beat.beat_id,
+        );
+      }
+    }
+  }
+
+  const subjective = /(高级|震撼|唯美|史诗|氛围感|cinematic|epic|beautiful|premium)\b/i;
+  for (const beat of beats) {
+    const fields = [beat.visual_event, beat.director?.shot_intent, beat.scene?.prompt].filter(Boolean).join(" ");
+    if (subjective.test(fields) && !beat.director?.shot_spec) {
+      add("subjective_direction", "镜头使用主观风格词，但没有用可执行的灯光、景别、构图或摄影机参数解释。", "warning", beat.beat_id);
+    }
+    if (beat.metaphor_brief) {
+      const metaphor = beat.metaphor_brief;
+      const missing = ["abstract_concept", "physical_action", "system_object", "performer_role", "visible_result"]
+        .filter((field) => !String(metaphor[field] || "").trim());
+      if (missing.length) {
+        add("metaphor_brief_incomplete", `隐喻链缺少：${missing.join("、")}。`, "error", beat.beat_id);
+      }
+      if (/出现|展示|象征|代表/.test(String(metaphor.physical_action || ""))) {
+        add("metaphor_action_not_physical", "隐喻动作必须是可见的物理操作，不能只写“出现、展示、象征或代表”。", "error", beat.beat_id);
+      }
+      const visible = `${beat.visual_event || ""} ${beat.scene?.description || ""}`;
+      if (!visible.includes(String(metaphor.system_object || "")) || !visible.includes(String(metaphor.physical_action || ""))) {
+        add("metaphor_not_visible", "可见变化或场景描述没有明确包含隐喻物件与动作，可能只是装饰。", "warning", beat.beat_id);
+      }
+    }
+  }
+
+  const riskyTransitions = beats.filter((beat) =>
+    ["push_left", "push_right"].includes(beat.transition_in?.type)
+    && ["slide_left", "slide_right"].includes(beat.motion?.enter));
+  if (riskyTransitions.length) {
+    add("double_translation", `${riskyTransitions.map((beat) => beat.beat_id).join("、")} 同时声明推镜转场与平移入场，必须由编译器合并以避免露底。`);
+  }
+
+  issues.push(...analyzeAestheticQuality(storyboard));
+  issues.push(...analyzePromptSet(storyboard).issues);
+  return {
+    status: issues.length ? "revise" : "pass",
+    blocking: issues.some((issue) => issue.severity === "error"),
+    issues,
+  };
+}
