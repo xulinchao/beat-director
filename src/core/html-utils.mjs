@@ -43,7 +43,9 @@ export function anchorPoint(anchor = "center") {
 
 export function anchorStyle(anchor = "center", x = 0, y = 0) {
   const [left, top, tx, ty] = ANCHORS[anchor] || ANCHORS.center;
-  return `left:calc(${left} + ${cssLength(x)});top:calc(${top} + ${cssLength(y)});transform:translate(${tx}, ${ty});`;
+  // Keep anchor centering outside `transform`: GSAP owns transform during
+  // animation and may otherwise replace the authored translate percentage.
+  return `left:calc(${left} + ${cssLength(x)});top:calc(${top} + ${cssLength(y)});translate:${tx} ${ty};`;
 }
 
 export function layerTiming(item, beat) {

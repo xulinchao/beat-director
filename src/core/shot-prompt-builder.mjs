@@ -15,64 +15,79 @@ function sceneSpecificInstruction(beat, storyboard) {
   const prompt = text(beat.scene?.prompt);
   if (!prompt) return "";
   if (!resolveShotBridge(beat, storyboard)) return prompt;
+  const stageFocus = prompt.match(/(?:^|\n)\s*Stage focus:\s*([^\n]+)/i);
+  if (stageFocus?.[1]) return text(stageFocus[1]);
   const legacySubject = prompt.match(/\bSubject:\s*([\s\S]+)$/i);
   return text(legacySubject?.[1] || prompt);
 }
 
-function consistencyBlock(style) {
+function styleLine(style, mode, colors) {
   const language = style.visual_language || {};
-  const anchors = list(style.consistency_anchors);
   const identityAnchors = list(style.identity_anchors);
-  const forbidden = list(style.asset_generation?.forbidden_motifs);
+  const palette = mode === "enclosed" && colors.foreground && colors.accent
+    ? `${colors.foreground}/${colors.surface || colors.background}/${colors.accent}`
+    : language.palette_discipline;
+  const parts = [
+    text(language.short_style_anchor),
+    palette ? `色板 ${text(palette)}` : "",
+    language.line_and_shape ? `形状 ${text(language.line_and_shape)}` : "",
+    language.texture ? `材质 ${text(language.texture)}` : "",
+    language.lighting ? `光照 ${text(language.lighting)}` : "",
+    identityAnchors.length ? "身份只服从主体与场景明确点名的角色，不添加未提及人物" : "",
+  ].filter(Boolean);
+  return `风格：${parts.join("；")}`;
+}
+
+function bridgeDetailBlock(beat, storyboard) {
+  const source = compileShotBridgePrompt(beat, storyboard);
+  const find = (prefix) => source.find((line) => line.startsWith(prefix)) || "";
+  const strip = (line) => line.replace(/[。；]\s*$/, "");
+  const construction = [
+    find("构图语法："),
+    find("流动几何："),
+    find("平衡几何："),
+    find("纵深与密度："),
+    find("留白："),
+  ].filter(Boolean).map(strip).join("；");
+  const boundary = [
+    find("边界行为："),
+    find("有意终止归属："),
+    find("裁切策略："),
+  ].filter(Boolean).map(strip).join("；");
   return [
-    language.short_style_anchor ? `风格锚点：${text(language.short_style_anchor)}` : "",
-    language.palette_discipline ? `色板：${text(language.palette_discipline)}` : "",
-    language.line_and_shape ? `线条与形状语言：${text(language.line_and_shape)}` : "",
-    language.texture ? `纹理：${text(language.texture)}` : "",
-    language.lighting ? `光照：${text(language.lighting)}` : "",
-    anchors.length ? `一致性锚点：${anchors.join("；")}` : "",
-    identityAnchors.length ? `身份锚点：${identityAnchors.join("；")}` : "",
-    forbidden.length ? `禁止母题：${forbidden.join("；")}` : "",
+    construction,
+    boundary,
+    find("需避免的边界失败："),
   ].filter(Boolean);
 }
 
-function modeBlock(beat, storyboard) {
+function modeDetailBlock(beat, storyboard) {
   const mode = beat.visual_mode || storyboard.mode;
   const style = storyboard.visual_system || {};
   const spec = style.asset_generation?.[mode === "full-image" ? "full_image" : "enclosed"] || {};
   const bridge = resolveShotBridge(beat, storyboard);
   if (mode === "full-image") {
     return [
-      "模式契约：满幅场景图。创作完整环境主导画面，不要孤立抠图或带边框插画。",
-      `画布与裁切：${text(spec.crop || "按项目画幅构图，并保证安全 cover 裁切")}。`,
-      `空间纵深：${text(spec.depth || "保持可读的主体分离与连贯场景纵深")}。`,
-      "整批保持已批准色板、渲染介质、光照逻辑与角色身份一致。",
+      `输出：满幅场景图，环境主导；${text(spec.crop || "按项目画幅构图并保证安全 cover 裁切")}；${text(spec.depth || "保持主体分离与连贯纵深")}。`,
     ];
   }
   if (bridge) {
     return [
-      "模式契约：enclosed 微场景，1:1 透明 PNG 画布。",
-      `主体占比：${text(spec.subject_coverage || "50-70%")}；保留足够透明呼吸区，避免意外裁切。`,
-      "构图遵循已声明的抽象语法。不要强行居中徽章、圆形勋章或对称 medallion。",
-      "展示完整形状：保持每条承载动作的轮廓完整。局部强调只能来自层次、比例、分离或纵深，除非声明的裁切策略明确允许其他处理。",
-      "仅当声明的边界行为为硬终止指定可读语义归属时，才允许硬终止。不要让无关终止对齐隐藏画布线。",
-      "保持一个主视觉锚点，至多一个次级焦点。空白是有意舞台几何，不是剩余画布。",
-      text(spec.edge_language) ? `边缘语言：${text(spec.edge_language)}` : "",
-      text(spec.material_language) ? `材质语言：${text(spec.material_language)}` : "",
-      "禁止无解释的矩形背景块、晕影、整底截断或暴露素材边界的投影舞台。",
+      `输出：enclosed 微场景；生成纯白 #FFFFFF 背景的 1:1 抠图源图，后处理为主体外透明 PNG；主体占比 ${text(spec.subject_coverage || "50-70%")}。`,
+      "完整形状；一个主视觉锚点，至多一个次级焦点；留白是有意舞台几何；不要强行居中徽章或对称勋章。",
+      [
+        text(spec.edge_language) ? `边缘 ${text(spec.edge_language)}` : "",
+        text(spec.material_language) ? `材质 ${text(spec.material_language)}` : "",
+      ].filter(Boolean).join("；"),
     ].filter(Boolean);
   }
   return [
-    "模式契约：enclosed 微场景，1:1 透明 PNG 画布。",
-    `主体占比：${text(spec.subject_coverage || "50-70%")}；留白：${text(spec.negative_space || "至少 25%")}。`,
-    "构图：一个完整闭合团块浮在方形中央，四边留清晰空白；不要贴边或溢出任何边缘。",
-    "每条外轮廓必须是有意主体剪影——绝不能是画布边框造成的硬直裁切线。",
-    "只展示完整形状：禁止残肢、手、臂或身体被画框截断或从画外伸入。若需要角色则画完整人物；否则让道具/动作承担节拍，不出现人物。",
-    "一个动作、一个物件团块：不要第二场景、不要背景家具、不要密集次要场景。",
-    text(spec.edge_language) ? `边缘语言：${text(spec.edge_language)}` : "",
-    text(spec.material_language) ? `材质语言：${text(spec.material_language)}` : "",
-    "禁止完整房间、街道、风景全景、圆形背板、画框、晕影、整底或投影舞台。",
-    "仅当主体需要视觉重量时，才允许两到三条微弱落地标记。",
+    `输出：enclosed 微场景；生成纯白 #FFFFFF 背景的 1:1 抠图源图，后处理为主体外透明 PNG；主体占比 ${text(spec.subject_coverage || "50-70%")}；留白 ${text(spec.negative_space || "至少 25%")}。`,
+    "构图：完整闭合主体团块，四边留白；每条外轮廓都是有意主体剪影；完整人物和完整形状，不贴边、不残肢、不从画外伸入。",
+    [
+      text(spec.edge_language) ? `边缘 ${text(spec.edge_language)}` : "",
+      text(spec.material_language) ? `材质 ${text(spec.material_language)}` : "",
+    ].filter(Boolean).join("；"),
   ].filter(Boolean);
 }
 
@@ -83,35 +98,27 @@ export function buildShotPrompt(beat, storyboard) {
   const colors = style.tokens?.colors || {};
   const bridge = resolveShotBridge(beat, storyboard);
   const mode = beat.visual_mode || storyboard.mode;
-  const paletteLine = mode === "enclosed" && colors.background && colors.accent
-    ? `素材色板纪律：主体外透明；主体纸张使用前景 ${colors.foreground}、表面 ${colors.surface || colors.background}、强调 ${colors.accent}。视频画布背景 ${colors.background} 不得渲染成图像矩形或背板。`
-    : colors.background && colors.accent
-      ? `色板纪律：背景 ${colors.background}、强调 ${colors.accent}、前景 ${colors.foreground}`
-      : "";
+  const visualTask = bridge?.visual_job ? `；视觉任务：${bridge.visual_job}` : "";
+  const sceneInstruction = sceneSpecificInstruction(beat, storyboard);
+  const forbidden = list(style.asset_generation?.forbidden_motifs);
   const lines = [
-    ...consistencyBlock(style),
-    ...modeBlock(beat, storyboard),
-    ...compileShotBridgePrompt(beat, storyboard),
+    styleLine(style, mode, colors),
     `主体：${text(spec.subject || director.primary_visual_anchor || beat.scene?.description)}`,
-    `主体动作：${text(spec.subject_motion || beat.visual_event)}`,
+    `动作：${text(spec.subject_motion || beat.visual_event)}`,
     `场景：${text(spec.scene || beat.scene?.description)}`,
+    `目的：${text(director.shot_intent || beat.intent)}${visualTask}。`,
+    `细节：镜头 ${text(spec.camera || director.camera_movement || "锁定机位")}；${
+      bridge ? "位置、比例与裁切服从下列构图语法" : text(spec.spatial_framing || `${director.shot_size || "未指定景别"}；${director.framing || "构图跟随主锚点"}`)
+    }。`,
+    ...bridgeDetailBlock(beat, storyboard),
+    ...modeDetailBlock(beat, storyboard),
+    sceneInstruction ? `场景专属指令：${sceneInstruction}` : "",
     bridge
-      ? ""
-      : `空间取景：${text(spec.spatial_framing || `${director.shot_size || "未指定景别"}；${director.framing || "构图跟随主锚点"}`)}`,
-    `镜头：${text(spec.camera || director.camera_movement || "锁定机位")}`,
-    `叙事目的：${text(director.shot_intent || beat.intent)}`,
-    mode === "enclosed"
-      ? "创作一个连贯、完整的微场景母图。不要把节拍拆成孤立图标或可拆卸贴纸集合。"
+      ? "构图权威：位置、居中、比例、裁切和机位布局只服从上述构图语法，不服从主体、动作、场景或专属指令中的布局措辞。"
       : "",
-    style.rationale ? `已批准视觉方向：${text(style.rationale)}` : "",
-    paletteLine,
-    sceneSpecificInstruction(beat, storyboard)
-      ? `场景专属指令：${sceneSpecificInstruction(beat, storyboard)}`
-      : "",
-    bridge
-      ? "构图权威：忽略语义字段「主体」「主体动作」「场景」「叙事目的」「已批准视觉方向」「场景专属指令」中的位置、居中、对称、取景、比例、裁切或机位布局短语。只有「构图语法」「流动几何」「平衡几何」「纵深与密度」「留白」「边界行为」「裁切策略」控制布局。"
-      : "",
-    "禁止图内字幕、标签、水印、边框或可读文字。",
+    `禁止图内字幕、标签、水印、边框或可读文字${
+      forbidden.length ? `；禁止 ${forbidden.join("、")}` : ""
+    }；禁止矩形背板、晕影、意外截肢或暴露素材边界。`,
   ];
   return lines.filter(Boolean).join("\n");
 }
@@ -127,9 +134,12 @@ export function validateShotPrompt(beat, storyboard, prompt = buildShotPrompt(be
     beat_id: beat.beat_id,
   });
   const styleSeverity = style.theme_id ? "error" : "warning";
+  if (prompt.length > 1400) {
+    add("prompt_too_long", `Prompt 长度 ${prompt.length}，超过 1400 字符软上限。`, "warning");
+  }
   if (!style.visual_language?.short_style_anchor) add("prompt_style_anchor_missing", "Prompt 缺少主题短风格锚。", styleSeverity);
   if (!list(style.consistency_anchors).length) add("prompt_consistency_anchor_missing", "Prompt 缺少跨镜一致性锚。", styleSeverity);
-  if (!/主体：/i.test(prompt) || !/主体动作：/i.test(prompt)) add("prompt_subject_incomplete", "Prompt 缺少主体或可见动作。");
+  if (!/主体：/i.test(prompt) || !/动作：/i.test(prompt)) add("prompt_subject_incomplete", "Prompt 缺少主体或可见动作。");
   if (!/禁止图内字幕、标签、水印/i.test(prompt)) add("prompt_text_guard_missing", "Prompt 缺少图内文字禁止项。");
   if (mode === "enclosed" && !/透明 PNG/i.test(prompt)) add("prompt_alpha_contract_missing", "enclosed Prompt 缺少透明 PNG 契约。");
   if (mode === "enclosed" && !/留白/i.test(prompt)) add("prompt_negative_space_missing", "enclosed Prompt 缺少留白要求。");
@@ -171,7 +181,7 @@ export function analyzePromptSet(storyboard) {
   });
   const signatures = prompts.map(({ prompt }) => prompt
     .split("\n")
-    .filter((line) => /^(风格锚点|构图语法|流动几何|平衡几何|主体|空间取景|镜头)：/.test(line))
+    .filter((line) => /^(风格|主体|动作|场景|目的|构图语法|流动几何|平衡几何)：/.test(line))
     .join("|"));
   if (signatures.length >= 3 && new Set(signatures).size === 1) {
     issues.push({

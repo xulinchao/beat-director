@@ -141,6 +141,12 @@ export function renderHyperframesTimeline() {
         var holdDuration = Math.max(0.1, renderEnd - holdStart - finalExitDuration);
         var drift = Math.round(80 * intensity);
         var holdVars = { duration: holdDuration, ease: "none" };
+        var authoredKeyframes = [];
+        try {
+          authoredKeyframes = JSON.parse(img.dataset.motionKeyframes || "[]");
+        } catch (_error) {
+          authoredKeyframes = [];
+        }
 
         if (hold === "slow_pan_left") holdVars.x = layoutX - drift;
         else if (hold === "slow_pan_right") holdVars.x = layoutX + drift;
@@ -149,7 +155,23 @@ export function renderHyperframesTimeline() {
         else if (hold === "gentle_float") { holdVars.y = layoutY - Math.max(4, drift * 0.22); holdVars.ease = holdEase; }
         else if (hold === "near_still") { holdVars.y = layoutY - Math.max(2, drift * 0.08); holdVars.ease = holdEase; }
 
-        if (hold !== "none") tl.to(img, holdVars, holdStart);
+        if (authoredKeyframes.length) {
+          authoredKeyframes.forEach(function(frame) {
+            var at = Math.max(0, Number(frame.at) || 0);
+            var duration = Math.max(0.12, Number(frame.duration) || 0.6);
+            var vars = {
+              x: layoutX + (Number(frame.x) || 0),
+              y: layoutY + (Number(frame.y) || 0),
+              scale: Number.isFinite(Number(frame.scale)) ? Number(frame.scale) : 1,
+              duration: duration,
+              ease: frame.ease || "power2.inOut",
+              overwrite: "auto"
+            };
+            tl.to(img, vars, beatStart + at);
+          });
+        } else if (hold !== "none") {
+          tl.to(img, holdVars, holdStart);
+        }
         var emphasisLayer = clip.querySelector(".scene-emphasis");
         if (emphasisLayer && emphasis !== "none") {
           var emphasisStart = beatStart + Math.max(0, beatEnd - beatStart) * emphasisAt;
@@ -195,12 +217,25 @@ export function renderHyperframesTimeline() {
             } else if (strategy === "deemphasize_scene") {
               tl.to(img, { opacity: 0.48, scale: 0.94, duration: 0.28, ease: "power2.out", overwrite: "auto" }, handoffStart);
               tl.to(img, { opacity: 1, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+            } else if (strategy === "orbit" || strategy === "callout") {
+              // Rail cards temporarily borrow side-stage space; keep the resting
+              // layout centered before/after the card and clear a readable gutter.
+              // Card width is compiled server-side, so no render-time DOM measuring
+              // is needed and wide cards can yield more stage space safely.
+              var orbitCardOnLeft = anchor.indexOf("left") >= 0;
+              var orbitCardWidth = parseFloat(layer.dataset.cardWidth || "480");
+              var orbitMagnitude = orbitCardWidth >= 560 ? 270 : orbitCardWidth >= 460 ? 250 : 225;
+              var orbitSceneScale = orbitCardWidth >= 560 ? 0.8 : 0.84;
+              var orbitShiftX = orbitCardOnLeft ? orbitMagnitude : -orbitMagnitude;
+              tl.to(img, { x: layoutX + orbitShiftX, scale: orbitSceneScale, duration: 0.32, ease: "power2.out", overwrite: "auto" }, handoffStart);
+              tl.to(img, { x: layoutX, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             } else if (strategy === "shift_scene" || strategy === "split_stage") {
               var cardOnLeft = anchor.indexOf("left") >= 0;
-              // Keep a clear gutter between the shifted micro-scene and a right-rail card
-              // that already respects safe_x — 260px left residual overlap after inward nudge.
-              var shiftX = cardOnLeft ? 320 : -320;
-              tl.to(img, { x: layoutX + shiftX, scale: strategy === "split_stage" ? 0.84 : 0.9, duration: 0.34, ease: "power2.out", overwrite: "auto" }, handoffStart);
+              // Bring rail cards and their scene into one visual group. Split-stage
+              // keeps the stronger clearance; ordinary shifts use a tighter gutter.
+              var shiftMagnitude = strategy === "split_stage" ? 320 : 270;
+              var shiftX = cardOnLeft ? shiftMagnitude : -shiftMagnitude;
+              tl.to(img, { x: layoutX + shiftX, scale: strategy === "split_stage" ? 0.84 : 0.92, duration: 0.34, ease: "power2.out", overwrite: "auto" }, handoffStart);
               tl.to(img, { x: layoutX, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             }
             // Relay: previous same-anchor cards soften so the new arrival owns attention.
@@ -209,7 +244,10 @@ export function renderHyperframesTimeline() {
               if (slot > 0) {
                 clip.querySelectorAll('.text-card[data-card-relay="1"]').forEach(function(prev) {
                   var prevSlot = parseInt(prev.dataset.cardRelaySlot || "0", 10);
-                  if (prevSlot < slot) {
+                  var prevStart = beatStart + parseFloat(prev.dataset.layerStart || "0");
+                  var prevDuration = parseFloat(prev.dataset.layerDuration || Math.max(0.1, beatEnd - prevStart));
+                  var prevEnd = Math.min(beatEnd, prevStart + Math.max(0.1, prevDuration));
+                  if (prevSlot < slot && prevEnd > layerStart) {
                     tl.to(prev, { opacity: 0.38, scale: 0.94, duration: 0.28, ease: "power2.out", overwrite: "auto" }, layerStart);
                   }
                 });
@@ -231,6 +269,83 @@ export function renderHyperframesTimeline() {
             var ceremonialFrame = layer.querySelector(".card-ceremonial-frame");
             var stagger = Math.max(0.03, Math.min(0.6, parseFloat(layer.dataset.layerStagger || "0.08")));
             var typeInAt = layerStart + Math.max(0.18, layerEnterDuration * 0.45);
+            var structuralLinesOwnEnter = false;
+
+            // Only animate parts that already belong to the supplied card system.
+            // The offsets are deliberately small so the card keeps its print-design character.
+            var conceptStrip = layer.querySelector(".pc-concept-strip");
+            if (conceptStrip) {
+              tl.fromTo(conceptStrip,
+                { x: -18 },
+                { x: 0, duration: 0.32, ease: "power3.out", immediateRender: false },
+                layerStart + 0.06);
+            }
+            var definitionCorners = layer.querySelectorAll(".pc-definition-corner");
+            if (definitionCorners.length) {
+              tl.fromTo(definitionCorners,
+                { opacity: 0, scale: 0.76 },
+                { opacity: 1, scale: 1, duration: 0.28, ease: "power2.out", stagger: 0.025, immediateRender: false },
+                layerStart + 0.08);
+            }
+            var quoteMarks = layer.querySelectorAll(".pc-quote-mark");
+            if (quoteMarks.length) {
+              tl.fromTo(quoteMarks,
+                { opacity: 0, y: function(index) { return index === 0 ? -8 : 8; } },
+                { opacity: 1, y: 0, duration: 0.3, ease: "power2.out", stagger: 0.05, immediateRender: false },
+                layerStart + 0.08);
+            }
+            var contrastPanels = layer.querySelectorAll(".pc-contrast-panel");
+            if (contrastPanels.length) {
+              structuralLinesOwnEnter = true;
+              var compactContrast = layer.dataset.cardDensity === "compact";
+              tl.fromTo(contrastPanels,
+                { opacity: 0, x: compactContrast ? -24 : function(index) { return index === 0 ? -18 : 18; } },
+                { opacity: 1, x: 0, duration: 0.34, ease: "power3.out", stagger: compactContrast ? 0.22 : 0, immediateRender: false },
+                layerStart + 0.08);
+            }
+            var evidenceHeader = layer.querySelector(".pc-evidence-header");
+            if (evidenceHeader) {
+              tl.fromTo(evidenceHeader,
+                { y: -10 },
+                { y: 0, duration: 0.3, ease: "power3.out", immediateRender: false },
+                layerStart + 0.06);
+            }
+            var warningIcon = layer.querySelector(".pc-warning-icon");
+            if (warningIcon) {
+              tl.fromTo(warningIcon,
+                { opacity: 0, scale: 0.82 },
+                { opacity: 1, scale: 1, duration: 0.28, ease: "back.out(1.25)", immediateRender: false },
+                layerStart + 0.12);
+            }
+            var principleCompass = layer.querySelector(".pc-principle-compass");
+            if (principleCompass) {
+              tl.fromTo(principleCompass,
+                { opacity: 0, scale: 0.72, rotation: -38 },
+                { opacity: 1, scale: 1, rotation: 0, duration: 0.46, ease: "back.out(1.35)", immediateRender: false },
+                layerStart + 0.08);
+            }
+            var principleRule = layer.querySelector(".pc-principle-rule");
+            if (principleRule) {
+              tl.fromTo(principleRule,
+                { scaleX: 0 },
+                { scaleX: 1, duration: 0.38, ease: "power3.out", immediateRender: false },
+                layerStart + 0.24);
+            }
+            var closingRules = layer.querySelectorAll(".pc-closing-rule");
+            if (closingRules.length) {
+              tl.fromTo(closingRules,
+                { scaleX: 0.35 },
+                { scaleX: 1, duration: 0.34, ease: "power3.out", stagger: 0.04, immediateRender: false },
+                layerStart + 0.08);
+            }
+            var closingStar = layer.querySelector(".pc-closing-star");
+            if (closingStar) {
+              tl.fromTo(closingStar,
+                { opacity: 0, scale: 0.72, rotation: -12 },
+                { opacity: 1, scale: 1, rotation: 0, duration: 0.3, ease: "power2.out", immediateRender: false },
+                layerStart + 0.16);
+            }
+
             if (ceremonialFrame) {
               tl.fromTo(
                 ceremonialFrame,
@@ -260,12 +375,12 @@ export function renderHyperframesTimeline() {
             } else {
               // Shell first (visible empty board), then typography as one group — readable handoff.
               if (title) tl.set(title, { opacity: 0, y: 18 }, layerStart);
-              if (lines.length) tl.set(lines, { opacity: 0, y: 28 }, layerStart);
+              if (lines.length && !structuralLinesOwnEnter) tl.set(lines, { opacity: 0, y: 28 }, layerStart);
               if (marks.length) tl.set(marks, { opacity: 0, scale: 0.7 }, layerStart);
               if (title) {
                 tl.to(title, { opacity: 1, y: 0, duration: 0.32, ease: "power3.out" }, typeInAt);
               }
-              if (lines.length) {
+              if (lines.length && !structuralLinesOwnEnter) {
                 tl.to(lines, { opacity: 1, y: 0, duration: 0.42, ease: "power3.out", stagger: 0 }, typeInAt + 0.08);
               }
               if (marks.length) {

@@ -26,6 +26,23 @@ function renderFontFaces(visualSystem) {
   }).join("\n");
 }
 
+function renderPaperCutLocalFontFaces() {
+  return `      @font-face {
+        font-family: "BD Paper Sans";
+        src: local("Microsoft YaHei"), local("Microsoft YaHei UI"), local("PingFang SC");
+        font-weight: 100 900;
+        font-style: normal;
+        font-display: block;
+      }
+      @font-face {
+        font-family: "BD Paper Serif";
+        src: local("SimSun"), local("Songti SC"), local("STSong");
+        font-weight: 100 900;
+        font-style: normal;
+        font-display: block;
+      }`;
+}
+
 export function renderHyperframesStyles({
   canvas,
   background,
@@ -37,6 +54,7 @@ export function renderHyperframesStyles({
     : "";
   return `
 ${renderFontFaces(visualSystem)}
+${renderPaperCutLocalFontFaces()}
       :root {
 ${renderCssVariables(visualSystem)}
 ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
@@ -153,7 +171,9 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         text-shadow: 0 2px 10px color-mix(in srgb, var(--bd-bg) 88%, transparent);
       }
       .prop-layer {
-        max-width: 360px;
+        max-width: none;
+        max-height: 72%;
+        object-fit: contain;
         transform-origin: center;
       }
       .text-card {
@@ -367,10 +387,10 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
       #root[data-overlay-family="cut-label"] .text-card[data-card-motif="troupe"] .ornament-primary {
         width: 72px;
       }
-      #root[data-overlay-family="cut-label"] .text-card:not(.quote):not(.closing):not(.is-takeover):not(.is-ceremonial) {
+      #root[data-overlay-family="cut-label"] .text-card:not(.quote):not(.closing):not(.concept):not(.definition):not(.list):not(.contrast):not(.evidence):not(.warning):not(.is-takeover):not(.is-ceremonial) {
         padding-left: calc(var(--bd-card-padding) + 44px);
       }
-      #root[data-overlay-family="cut-label"] .text-card.is-relay:not(.quote):not(.closing):not(.is-takeover):not(.is-ceremonial) {
+      #root[data-overlay-family="cut-label"] .text-card.is-relay:not(.quote):not(.closing):not(.concept):not(.definition):not(.list):not(.contrast):not(.evidence):not(.warning):not(.is-takeover):not(.is-ceremonial) {
         padding-left: calc(var(--bd-card-padding) + 28px);
       }
       .card-ceremonial-frame { display: none; }
@@ -390,6 +410,157 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
       #root[data-overlay-family="cut-label"] .text-card.is-ceremonial .card-line,
       #root[data-overlay-family="cut-label"] .text-card.is-ceremonial .card-bar {
         z-index: 3;
+      }
+      .card-cutpaper-frame { display: none; }
+      #root[data-overlay-family="cut-label"] .card-cutpaper-frame {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        display: block;
+        overflow: hidden;
+        color: var(--bd-accent);
+        pointer-events: none;
+      }
+      #root[data-overlay-family="cut-label"] .card-ceremonial-frame {
+        display: none;
+      }
+      #root[data-overlay-family="cut-label"] .text-card {
+        padding-top: calc(var(--bd-card-padding) + 28px);
+      }
+      #root[data-overlay-family="cut-label"] .text-card .card-title,
+      #root[data-overlay-family="cut-label"] .text-card .card-line {
+        z-index: 3;
+      }
+      #root[data-overlay-family="cut-label"] .text-card .card-paper-ornament {
+        display: none;
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-border {
+        position: absolute;
+        inset: 10px;
+        border: 3px solid currentColor;
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-corner {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        width: 38px;
+        height: 38px;
+        border-top: 7px solid currentColor;
+        border-left: 7px solid currentColor;
+        transform-origin: center;
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-corner::before {
+        content: "";
+        position: absolute;
+        top: 6px;
+        left: 6px;
+        width: 18px;
+        height: 18px;
+        border-top: 5px solid currentColor;
+        border-left: 5px solid currentColor;
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-corner::after {
+        content: "";
+        position: absolute;
+        top: -7px;
+        left: 27px;
+        width: 18px;
+        height: 14px;
+        border-top: 5px solid currentColor;
+        border-radius: 50%;
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-corner.corner-tr {
+        right: 10px;
+        left: auto;
+        transform: rotate(90deg);
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-corner.corner-br {
+        right: 10px;
+        bottom: 10px;
+        top: auto;
+        left: auto;
+        transform: rotate(180deg);
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-corner.corner-bl {
+        bottom: 10px;
+        top: auto;
+        transform: rotate(270deg);
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-header {
+        position: absolute;
+        top: 14px;
+        right: 60px;
+        left: var(--cutpaper-header-left, 60px);
+        display: grid;
+        grid-template-columns: minmax(24px, 1fr) 72px minmax(24px, 1fr);
+        align-items: center;
+        height: 30px;
+        color: currentColor;
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-line {
+        position: relative;
+        display: block;
+        height: 28px;
+        opacity: 1;
+        will-change: transform;
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-stroke {
+        position: absolute;
+        top: 13px;
+        height: 3px;
+        background: currentColor;
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-line-left .cutpaper-stroke {
+        right: 0;
+        left: 25px;
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-line-right .cutpaper-stroke {
+        right: 25px;
+        left: 0;
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-curl {
+        position: absolute;
+        top: 0;
+        width: 32px;
+        height: 28px;
+        overflow: visible;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 3;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-line-left .cutpaper-curl {
+        left: 0;
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-line-right .cutpaper-curl {
+        right: 0;
+        transform: scaleX(-1);
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-medallion {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 11px;
+        height: 30px;
+        transform-origin: center;
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-diamond {
+        display: block;
+        flex: 0 0 auto;
+        box-sizing: border-box;
+        background: currentColor;
+        transform: rotate(45deg);
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-diamond.diamond-small {
+        width: 10px;
+        height: 10px;
+      }
+      #root[data-overlay-family="cut-label"] .cutpaper-diamond.diamond-main {
+        width: 19px;
+        height: 19px;
+        border: 3px double currentColor;
+        background: var(--bd-surface);
       }
       .card-title {
         position: relative;
@@ -534,8 +705,251 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         text-align: left;
       }
       .text-card.contrast {
-        display: grid;
-        gap: calc(var(--bd-gap) * .6);
+        display: block;
+      }
+      /* Card types own different frame structures. They share palette and paper
+         material, not the old title-chip/body/underline skeleton. */
+      .text-card.concept .card-bar,
+      .text-card.definition .card-bar,
+      .text-card.list .card-bar,
+      .text-card.contrast .card-bar,
+      .text-card.quote .card-bar,
+      .text-card.closing .card-bar,
+      .text-card.evidence .card-bar,
+      .text-card.warning .card-bar {
+        display: none;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.concept:not(.is-takeover):not(.is-ceremonial) {
+        --cutpaper-header-left: 112px;
+        --bd-cut: 12px;
+        min-height: 180px;
+        padding: 58px 34px 30px 118px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.concept .card-title {
+        position: absolute;
+        inset: 0 auto 0 0;
+        display: flex;
+        width: 82px;
+        margin: 0;
+        padding: 16px 0;
+        align-items: center;
+        justify-content: center;
+        background: var(--bd-primary);
+        color: var(--bd-surface);
+        clip-path: none;
+        letter-spacing: .16em;
+        writing-mode: vertical-rl;
+        text-orientation: upright;
+      }
+      .text-card.concept .card-line {
+        justify-content: flex-start;
+        font-weight: 780;
+        line-height: 1.32;
+        letter-spacing: .025em;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.concept .card-paper-ornament {
+        display: none;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.concept::after {
+        content: "";
+        position: absolute;
+        right: 20px;
+        bottom: 20px;
+        width: 16px;
+        height: 16px;
+        background: var(--bd-accent);
+        transform: rotate(45deg);
+      }
+      #root[data-overlay-family="cut-label"] .text-card.definition:not(.is-takeover):not(.is-ceremonial) {
+        --bd-cut: 0px;
+        min-height: 152px;
+        padding: 88px 34px 30px;
+        clip-path: none;
+        border: 3px solid var(--bd-primary);
+        filter: drop-shadow(9px 9px 0 var(--bd-secondary));
+      }
+      #root[data-overlay-family="cut-label"] .text-card.definition .card-title {
+        position: absolute;
+        top: 52px;
+        left: 30px;
+        margin: 0;
+        padding: 0 0 7px;
+        border-bottom: 4px solid var(--bd-accent);
+        background: transparent;
+        color: var(--bd-primary);
+        clip-path: none;
+        letter-spacing: .2em;
+      }
+      .text-card.definition .card-line {
+        font-weight: 730;
+        letter-spacing: .015em;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.definition .card-paper-ornament {
+        display: none;
+      }
+      .text-card.list .card-line {
+        align-items: center;
+        min-height: 42px;
+        padding: 8px 14px;
+        border: 2px solid color-mix(in srgb, var(--bd-primary) 24%, transparent);
+        background: color-mix(in srgb, var(--bd-primary) 9%, var(--bd-surface));
+      }
+      .text-card.list .card-line + .card-line {
+        margin-top: 7px;
+      }
+      .text-card.list .card-line[data-card-line-index="1"] {
+        margin-left: 12px;
+      }
+      .text-card.list .card-line[data-card-line-index="2"] {
+        margin-left: 24px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.list:not(.is-takeover):not(.is-ceremonial) {
+        --cutpaper-header-left: 120px;
+        --bd-cut: 0px;
+        min-height: 240px;
+        padding: 56px 48px 28px 128px;
+        clip-path: none;
+        border: 3px solid var(--bd-primary);
+        filter: drop-shadow(10px 10px 0 var(--bd-accent));
+      }
+      #root[data-overlay-family="cut-label"] .text-card.list .card-title {
+        position: absolute;
+        inset: 0 auto 0 0;
+        display: flex;
+        width: 90px;
+        margin: 0;
+        padding: 18px 0;
+        align-items: center;
+        justify-content: center;
+        background: var(--bd-accent);
+        color: var(--bd-surface);
+        clip-path: none;
+        letter-spacing: .16em;
+        writing-mode: vertical-rl;
+        text-orientation: upright;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.list .card-paper-ornament {
+        display: none;
+      }
+      .text-card.contrast .card-title {
+        display: block;
+        width: fit-content;
+        margin-left: auto;
+        margin-right: auto;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast .card-title {
+        padding: 0 0 10px;
+        border-bottom: 3px solid var(--bd-primary);
+        background: transparent;
+        color: var(--bd-primary);
+        clip-path: none;
+        letter-spacing: .24em;
+      }
+      .text-card.contrast .card-line {
+        justify-content: center;
+        min-height: 48px;
+        padding: 10px 18px;
+        border: 2px solid color-mix(in srgb, var(--bd-primary) 34%, transparent);
+        background: color-mix(in srgb, var(--bd-primary) 9%, var(--bd-surface));
+        text-align: center;
+      }
+      .text-card.contrast .card-line + .card-line {
+        margin-top: 10px;
+      }
+      .text-card.contrast .card-line.is-first {
+        border-color: var(--bd-primary);
+        background: var(--bd-primary);
+        color: var(--bd-surface);
+      }
+      .text-card.contrast .card-line.is-last {
+        border-color: var(--bd-accent);
+        background: var(--bd-accent);
+        color: var(--bd-surface);
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast:not(.is-takeover):not(.is-ceremonial) {
+        --bd-cut: 0px;
+        padding: 58px 30px 30px;
+        clip-path: none;
+        border: 3px solid var(--bd-primary);
+        filter: drop-shadow(10px 10px 0 var(--bd-secondary));
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast .card-paper-ornament {
+        display: none;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote .card-title {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--bd-accent);
+        clip-path: none;
+        letter-spacing: .26em;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote::after {
+        content: "“";
+        position: absolute;
+        z-index: 0;
+        top: 4px;
+        left: 22px;
+        color: var(--bd-accent);
+        font: 900 104px/1 var(--bd-font-heading);
+        opacity: .18;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.closing {
+        min-height: 210px;
+        padding: 66px 54px 46px;
+        text-align: left;
+        background: var(--bd-surface);
+      }
+      #root[data-overlay-family="cut-label"] .text-card.closing .card-title {
+        display: block;
+        width: auto;
+        margin: 0 0 12px;
+        padding: 0;
+        background: transparent;
+        color: var(--bd-accent);
+        clip-path: none;
+        font-size: calc(var(--bd-card-size) * 1.28);
+        letter-spacing: .08em;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.closing .card-line {
+        justify-content: flex-start;
+        color: var(--bd-primary);
+        font-size: calc(var(--bd-card-size) * 1.08);
+        letter-spacing: .04em;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.closing::after {
+        content: "";
+        position: absolute;
+        right: 34px;
+        bottom: 30px;
+        width: 46px;
+        height: 46px;
+        border: 7px double var(--bd-accent);
+        border-radius: 50%;
+        opacity: .82;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.evidence .card-title {
+        display: block;
+        margin: 0 calc(var(--bd-card-padding) * -1) 20px;
+        padding: 12px var(--bd-card-padding);
+        background: var(--bd-secondary);
+        color: var(--bd-primary);
+        clip-path: none;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.warning {
+        background: var(--bd-warning);
+        color: var(--bd-surface);
+        filter: drop-shadow(10px 10px 0 var(--bd-primary));
+      }
+      #root[data-overlay-family="cut-label"] .text-card.warning .card-title {
+        padding: 0;
+        background: transparent;
+        color: var(--bd-surface);
+        clip-path: none;
+        font-size: var(--bd-subheading-size);
+      }
+      #root[data-overlay-family="cut-label"] .text-card.warning .card-line {
+        color: var(--bd-surface);
       }
       .text-card.evidence .card-title,
       .text-card.warning .card-title {
@@ -567,6 +981,801 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
       .card-corner.c2 { top: 11px; right: 11px; border-top: 1px solid; border-right: 1px solid; }
       .card-corner.c3 { bottom: 11px; left: 11px; border-bottom: 1px solid; border-left: 1px solid; }
       .card-corner.c4 { right: 11px; bottom: 11px; border-right: 1px solid; border-bottom: 1px solid; }
+      /* The project card system is a direct video-scale port of the supplied
+         "剪纸卡片体系.html". These local tokens and structures intentionally
+         override the older universal title-chip / underline treatment. */
+      #root[data-overlay-family="cut-label"] .text-card {
+        --pc-primary: #B83A2E;
+        --pc-primary-foreground: #F7F1E1;
+        --pc-background: #EFE6D1;
+        --pc-foreground: #2B2620;
+        --pc-card: #F7F1E1;
+        --pc-muted: #E0D5BC;
+        --pc-muted-foreground: #6B6358;
+        --pc-border: #C9BC9E;
+        --pc-deep: #1B3A5C;
+        --pc-deep-foreground: #F7F1E1;
+        --pc-gold: #A67C2E;
+        --pc-ink-soft: #4A4239;
+        min-height: 0;
+        padding: 0 !important;
+        overflow: hidden;
+        border: 1px solid var(--pc-border) !important;
+        border-radius: 0;
+        background: var(--pc-card) !important;
+        box-shadow: 0 5px 14px rgba(43, 38, 32, .10) !important;
+        clip-path: none !important;
+        filter: none !important;
+        color: var(--pc-foreground);
+        font-family: "BD Paper Sans", var(--bd-font-body);
+        line-height: 1.5;
+      }
+      #root[data-overlay-family="cut-label"] .text-card::before,
+      #root[data-overlay-family="cut-label"] .text-card::after,
+      #root[data-overlay-family="cut-label"] .text-card .card-corner,
+      #root[data-overlay-family="cut-label"] .text-card .card-paper-ornament,
+      #root[data-overlay-family="cut-label"] .text-card .card-ceremonial-frame,
+      #root[data-overlay-family="cut-label"] .text-card .card-bar {
+        display: none;
+      }
+      #root[data-overlay-family="cut-label"] .text-card .card-title,
+      #root[data-overlay-family="cut-label"] .text-card .card-line {
+        position: relative;
+        z-index: 2;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        clip-path: none;
+        color: inherit;
+        white-space: normal;
+        word-break: keep-all;
+      }
+      #root[data-overlay-family="cut-label"] .text-card .card-title {
+        font-family: "BD Paper Serif", var(--bd-font-heading);
+      }
+      #root[data-overlay-family="cut-label"] .text-card .card-line {
+        display: flex;
+        font-family: "BD Paper Sans", var(--bd-font-body);
+      }
+      #root[data-overlay-family="cut-label"] .pc-visually-hidden,
+      #root[data-overlay-family="cut-label"] .pc-list-heading {
+        display: none !important;
+      }
+
+      /* 壹 · 概念：左侧竖题签 + 右侧纸面说明。 */
+      #root[data-overlay-family="cut-label"] .text-card.concept {
+        display: flex;
+        min-height: 210px;
+      }
+      #root[data-overlay-family="cut-label"] .pc-concept-strip {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex: 0 0 104px;
+        min-height: 210px;
+        padding: 26px 18px 22px;
+        align-items: center;
+        justify-content: space-between;
+        background: var(--pc-primary);
+        color: var(--pc-primary-foreground);
+        writing-mode: vertical-rl;
+        text-orientation: upright;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.concept .pc-concept-strip .card-title {
+        position: relative;
+        inset: auto;
+        display: block;
+        width: auto;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        clip-path: none;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: .15em;
+      }
+      #root[data-overlay-family="cut-label"] .pc-concept-index {
+        font-size: 13px;
+        letter-spacing: .28em;
+        opacity: .78;
+      }
+      #root[data-overlay-family="cut-label"] .pc-concept-copy {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        justify-content: center;
+        gap: 17px;
+        padding: 38px 40px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.concept .card-line {
+        color: var(--pc-foreground);
+        font-size: 29px;
+        font-weight: 560;
+        line-height: 1.65;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.concept .card-line + .card-line {
+        color: var(--pc-muted-foreground);
+        font-size: 21px;
+        font-weight: 400;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.concept.density-compact {
+        min-height: 168px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.concept.density-compact .pc-concept-strip {
+        flex-basis: 88px;
+        min-height: 168px;
+        padding: 20px 15px 18px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.concept.density-compact .pc-concept-copy {
+        gap: 10px;
+        padding: 26px 30px;
+      }
+
+      /* 贰 · 定义：字典式双线框 + 四枚回纹角。 */
+      #root[data-overlay-family="cut-label"] .text-card.definition {
+        min-height: 196px;
+        padding: 38px 42px !important;
+        border: 0 !important;
+        text-align: center;
+      }
+      #root[data-overlay-family="cut-label"] .pc-definition-outer,
+      #root[data-overlay-family="cut-label"] .pc-definition-inner {
+        position: absolute;
+        z-index: 1;
+        pointer-events: none;
+      }
+      #root[data-overlay-family="cut-label"] .pc-definition-outer {
+        inset: 0;
+        border: 2px solid var(--pc-primary);
+      }
+      #root[data-overlay-family="cut-label"] .pc-definition-inner {
+        inset: 6px;
+        border: 1px solid var(--pc-border);
+      }
+      #root[data-overlay-family="cut-label"] .pc-definition-corner {
+        position: absolute;
+        z-index: 2;
+        width: 22px;
+        height: 22px;
+        fill: var(--pc-primary);
+        transform-origin: center;
+      }
+      #root[data-overlay-family="cut-label"] .pc-definition-corner.tl { top: 8px; left: 8px; }
+      #root[data-overlay-family="cut-label"] .pc-definition-corner.tr { top: 8px; right: 8px; transform: rotate(90deg); }
+      #root[data-overlay-family="cut-label"] .pc-definition-corner.br { right: 8px; bottom: 8px; transform: rotate(180deg); }
+      #root[data-overlay-family="cut-label"] .pc-definition-corner.bl { bottom: 8px; left: 8px; transform: rotate(270deg); }
+      #root[data-overlay-family="cut-label"] .pc-definition-copy {
+        position: relative;
+        z-index: 2;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.definition .card-title {
+        position: relative;
+        top: auto;
+        left: auto;
+        display: block;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--pc-primary);
+        clip-path: none;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: .32em;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.definition .card-line {
+        justify-content: center;
+        margin-top: 10px;
+        color: var(--pc-foreground);
+        font-size: 15px;
+        font-weight: 400;
+        line-height: 1.55;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.definition .card-line.is-first {
+        margin-top: 9px;
+        font-family: "BD Paper Serif", var(--bd-font-heading);
+        font-size: 25px;
+        font-weight: 700;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.definition.density-compact {
+        min-height: 150px;
+        padding: 27px 34px !important;
+      }
+
+      /* 叁 · 引用：礼仪双线框 + 四角折纸 + 上下引号。 */
+      #root[data-overlay-family="cut-label"] .text-card.quote {
+        min-height: 238px;
+        padding: 28px 42px 25px !important;
+        border: 1px solid var(--pc-border) !important;
+        text-align: center;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote::before {
+        display: block;
+        inset: 4px;
+        border: 1px solid color-mix(in srgb, var(--pc-border) 54%, transparent);
+      }
+      #root[data-overlay-family="cut-label"] .pc-quote-corner {
+        position: absolute;
+        z-index: 2;
+        width: 28px;
+        height: 28px;
+        fill: var(--pc-primary);
+        transform-origin: center;
+      }
+      #root[data-overlay-family="cut-label"] .pc-quote-corner.tl { top: 6px; left: 6px; }
+      #root[data-overlay-family="cut-label"] .pc-quote-corner.tr { top: 6px; right: 6px; transform: rotate(90deg); }
+      #root[data-overlay-family="cut-label"] .pc-quote-corner.br { right: 6px; bottom: 6px; transform: rotate(180deg); }
+      #root[data-overlay-family="cut-label"] .pc-quote-corner.bl { bottom: 6px; left: 6px; transform: rotate(270deg); }
+      #root[data-overlay-family="cut-label"] .pc-quote-mark {
+        position: relative;
+        z-index: 2;
+        display: block;
+        width: 48px;
+        height: 40px;
+        margin: 0 auto;
+        fill: var(--pc-primary);
+        transform-origin: center;
+      }
+      #root[data-overlay-family="cut-label"] .pc-quote-mark.bottom {
+        margin-top: 2px;
+        transform: rotate(180deg);
+      }
+      #root[data-overlay-family="cut-label"] .pc-quote-copy {
+        position: relative;
+        z-index: 2;
+        margin: 2px auto 10px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote .card-line {
+        justify-content: center;
+        color: var(--pc-foreground);
+        font-family: "BD Paper Serif", var(--bd-font-heading);
+        font-size: 32px;
+        font-weight: 500;
+        line-height: 1.55;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote .pc-quote-attribution {
+        display: block;
+        width: 100%;
+        margin: 0 auto;
+        color: var(--pc-muted-foreground);
+        font-family: "BD Paper Sans", var(--bd-font-body);
+        font-size: 17px;
+        font-weight: 400;
+        letter-spacing: .06em;
+        text-align: center;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote.density-compact {
+        min-height: 0;
+        padding: 20px 34px 18px !important;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote.density-compact .pc-quote-mark {
+        width: 36px;
+        height: 28px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote.density-compact .pc-quote-copy {
+        margin: 0 auto 5px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote.density-compact .card-line {
+        font-size: 30px;
+        line-height: 1.42;
+      }
+
+      /* 肆 · 对比：深蓝与朱红的双面板。 */
+      #root[data-overlay-family="cut-label"] .text-card.contrast {
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: 0 5px 14px rgba(43, 38, 32, .12) !important;
+        filter: none !important;
+      }
+      #root[data-overlay-family="cut-label"] .pc-contrast-grid {
+        display: flex;
+        min-height: 190px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast .pc-contrast-panel {
+        display: flex;
+        flex: 1 1 50%;
+        min-width: 0;
+        min-height: 190px;
+        padding: 28px 28px;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 17px;
+        color: var(--pc-deep-foreground);
+        font-size: 30px;
+        font-weight: 650;
+        line-height: 1.35;
+        text-align: left;
+      }
+      #root[data-overlay-family="cut-label"] .pc-contrast-panel.left { background: var(--pc-deep); }
+      #root[data-overlay-family="cut-label"] .pc-contrast-panel.right { background: var(--pc-primary); }
+      #root[data-overlay-family="cut-label"] .pc-contrast-index {
+        font-size: 17px;
+        font-weight: 400;
+        opacity: .76;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.density-compact {
+        overflow: visible;
+        box-shadow: none !important;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.density-compact .pc-contrast-grid {
+        min-height: 0;
+        flex-direction: column;
+        gap: 14px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.density-compact .pc-contrast-panel {
+        flex: 0 0 auto;
+        min-height: 82px;
+        padding: 14px 24px;
+        flex-direction: row;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 18px;
+        font-size: 29px;
+        line-height: 1.2;
+        box-shadow: 0 7px 16px rgba(43, 38, 32, .18);
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.density-compact .pc-contrast-index {
+        flex: 0 0 auto;
+        font-size: 15px;
+      }
+
+      /* 伍 · 列表：纸面登记册 + 朱红方印，第二行错位。 */
+      #root[data-overlay-family="cut-label"] .text-card.list {
+        min-height: 240px;
+        padding: 36px 40px !important;
+        border: 1px solid var(--pc-border) !important;
+        box-shadow: 0 5px 14px rgba(43, 38, 32, .10) !important;
+        filter: none !important;
+      }
+      #root[data-overlay-family="cut-label"] .pc-list-copy {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 20px;
+        min-height: 168px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.list .pc-list-row {
+        display: flex;
+        min-height: 50px;
+        padding: 0;
+        align-items: center;
+        gap: 20px;
+        border: 0;
+        background: transparent;
+        color: var(--pc-foreground);
+        font-size: 28px;
+        font-weight: 550;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.list .pc-list-row + .pc-list-row { margin-top: 0; }
+      #root[data-overlay-family="cut-label"] .text-card.list .pc-list-row:nth-child(2) { margin-left: 56px; }
+      #root[data-overlay-family="cut-label"] .text-card.list .line-mark {
+        display: inline-flex;
+        flex: 0 0 48px;
+        width: 48px;
+        height: 48px;
+        align-items: center;
+        justify-content: center;
+        background: var(--pc-primary);
+        color: var(--pc-primary-foreground);
+        font-family: "BD Paper Serif", var(--bd-font-heading);
+        font-size: 19px;
+        line-height: 1;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.list.density-compact {
+        min-height: 0;
+        padding: 25px 30px !important;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.list.density-compact .pc-list-copy {
+        min-height: 0;
+        gap: 12px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.list.density-compact .pc-list-row {
+        min-height: 42px;
+        gap: 15px;
+        font-size: 26px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.list.density-compact .pc-list-row:nth-child(2) {
+        margin-left: 28px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.list.density-compact .line-mark {
+        flex-basis: 42px;
+        width: 42px;
+        height: 42px;
+        font-size: 17px;
+      }
+
+      /* 陆 · 证据：研究档案栏 + 编号 + 来源分隔线。 */
+      #root[data-overlay-family="cut-label"] .text-card.evidence {
+        min-height: 218px;
+      }
+      #root[data-overlay-family="cut-label"] .pc-evidence-header {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        min-height: 42px;
+        padding: 11px 22px;
+        align-items: center;
+        justify-content: space-between;
+        background: var(--pc-deep);
+        color: var(--pc-deep-foreground);
+      }
+      #root[data-overlay-family="cut-label"] .text-card.evidence .pc-evidence-header .card-title {
+        position: relative;
+        inset: auto;
+        display: block;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        clip-path: none;
+        font-family: "BD Paper Sans", var(--bd-font-body);
+        font-size: 13px;
+        font-weight: 550;
+        letter-spacing: .1em;
+      }
+      #root[data-overlay-family="cut-label"] .pc-evidence-number {
+        font-size: 10px;
+        opacity: .78;
+      }
+      #root[data-overlay-family="cut-label"] .pc-evidence-copy {
+        position: relative;
+        z-index: 2;
+        padding: 25px 23px 16px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.evidence .card-line {
+        color: var(--pc-ink-soft);
+        font-size: 14px;
+        font-weight: 400;
+        line-height: 1.55;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.evidence .card-line.is-first {
+        margin-bottom: 8px;
+        color: var(--pc-foreground);
+        font-family: "BD Paper Serif", var(--bd-font-heading);
+        font-size: 22px;
+        font-weight: 700;
+      }
+      #root[data-overlay-family="cut-label"] .pc-evidence-footer {
+        position: relative;
+        z-index: 2;
+        margin: 0 23px;
+        padding: 10px 0 13px;
+        border-top: 1px solid var(--pc-muted);
+        color: var(--pc-muted-foreground);
+        font-size: 10px;
+      }
+
+      /* 柒 · 原则：深蓝方向牌 + 罗盘章 + 朱红收束线。 */
+      #root[data-overlay-family="cut-label"] .text-card.principle {
+        min-height: 206px;
+        padding: 28px 32px 30px !important;
+        overflow: visible;
+        border: 0 !important;
+        background: var(--pc-deep) !important;
+        box-shadow:
+          10px 10px 0 color-mix(in srgb, var(--pc-primary) 82%, transparent),
+          0 12px 24px rgba(27, 58, 92, .18) !important;
+        color: var(--pc-deep-foreground);
+      }
+      #root[data-overlay-family="cut-label"] .pc-principle-heading {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: 15px;
+      }
+      #root[data-overlay-family="cut-label"] .pc-principle-compass {
+        flex: 0 0 50px;
+        width: 50px;
+        height: 50px;
+        overflow: visible;
+        fill: none;
+        stroke: var(--pc-primary-foreground);
+        stroke-width: 3;
+        transform-origin: center;
+      }
+      #root[data-overlay-family="cut-label"] .pc-principle-compass path {
+        fill: var(--pc-primary);
+        stroke: var(--pc-primary-foreground);
+        stroke-width: 2;
+      }
+      #root[data-overlay-family="cut-label"] .pc-principle-compass circle:last-child {
+        fill: var(--pc-primary-foreground);
+        stroke: none;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.principle .pc-principle-heading .card-title {
+        position: relative;
+        inset: auto;
+        display: block;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--pc-deep-foreground);
+        clip-path: none;
+        font-family: "BD Paper Sans", var(--bd-font-body);
+        font-size: 17px;
+        font-weight: 650;
+        letter-spacing: .18em;
+      }
+      #root[data-overlay-family="cut-label"] .pc-principle-copy {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        margin-top: 20px;
+        flex-direction: column;
+        gap: 6px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.principle .card-line {
+        color: color-mix(in srgb, var(--pc-deep-foreground) 78%, transparent);
+        font-size: 32px;
+        font-weight: 500;
+        line-height: 1.35;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.principle .card-line.is-last {
+        color: var(--pc-deep-foreground);
+        font-family: "BD Paper Serif", var(--bd-font-heading);
+        font-size: 42px;
+        font-weight: 750;
+      }
+      #root[data-overlay-family="cut-label"] .pc-principle-rule {
+        position: relative;
+        z-index: 2;
+        display: block;
+        width: 96px;
+        height: 5px;
+        margin-top: 20px;
+        background: var(--pc-primary);
+        transform-origin: left center;
+      }
+
+      /* 捌 · 警告：整块朱红纸 + 三角警示 + 撕齿底边。 */
+      #root[data-overlay-family="cut-label"] .text-card.warning {
+        min-height: 250px;
+        padding: 38px 40px 44px !important;
+        border: 0 !important;
+        background: var(--pc-primary) !important;
+        box-shadow: 0 5px 14px rgba(43, 38, 32, .12) !important;
+        filter: none !important;
+        color: var(--pc-primary-foreground);
+      }
+      #root[data-overlay-family="cut-label"] .pc-warning-heading {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: 13px;
+      }
+      #root[data-overlay-family="cut-label"] .pc-warning-icon {
+        width: 27px;
+        height: 27px;
+        fill: var(--pc-primary-foreground);
+        transform-origin: center;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.warning .pc-warning-heading .card-title {
+        color: inherit;
+        font-family: "BD Paper Sans", var(--bd-font-body);
+        font-size: 18px;
+        font-weight: 500;
+        letter-spacing: .24em;
+      }
+      #root[data-overlay-family="cut-label"] .pc-warning-copy {
+        position: relative;
+        z-index: 2;
+        margin-top: 27px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.warning .card-line {
+        color: inherit;
+        font-size: 36px;
+        font-weight: 650;
+        line-height: 1.5;
+      }
+      #root[data-overlay-family="cut-label"] .pc-warning-scallop {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 3;
+        height: 8px;
+        background-image: radial-gradient(circle 6px at 8px 8px, var(--pc-background) 5.5px, transparent 6px);
+        background-repeat: repeat-x;
+        background-size: 16px 8px;
+      }
+
+      /* 玖 · 收束：只留大字、短线和中心星芒。 */
+      #root[data-overlay-family="cut-label"] .text-card.closing,
+      #root[data-overlay-family="cut-label"] .text-card.closing.is-takeover,
+      #root[data-overlay-family="cut-label"] .text-card.closing.is-ceremonial {
+        min-height: 320px;
+        padding: 52px 40px 46px !important;
+        overflow: visible;
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        filter: none !important;
+        text-align: center;
+      }
+      #root[data-overlay-family="cut-label"] .pc-closing-rule {
+        position: relative;
+        z-index: 2;
+        display: block;
+        width: 56px;
+        height: 4px;
+        margin: 0 auto;
+        background: var(--pc-primary);
+        transform-origin: center;
+      }
+      #root[data-overlay-family="cut-label"] .pc-closing-rule.top { margin-bottom: 28px; }
+      #root[data-overlay-family="cut-label"] .pc-closing-rule.bottom { margin-top: 28px; }
+      #root[data-overlay-family="cut-label"] .text-card.closing .card-title {
+        display: block;
+        width: auto;
+        margin: 0 auto;
+        color: var(--pc-foreground);
+        font-size: 52px;
+        font-weight: 800;
+        line-height: 1.28;
+        letter-spacing: .04em;
+        text-align: center;
+      }
+      #root[data-overlay-family="cut-label"] .pc-closing-star {
+        position: relative;
+        z-index: 2;
+        display: block;
+        width: 28px;
+        height: 28px;
+        margin: 17px auto 13px;
+        fill: var(--pc-primary);
+        transform-origin: center;
+      }
+      #root[data-overlay-family="cut-label"] .pc-closing-copy {
+        position: relative;
+        z-index: 2;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.closing .card-line {
+        justify-content: center;
+        color: var(--pc-muted-foreground);
+        font-family: "BD Paper Sans", var(--bd-font-body);
+        font-size: 21px;
+        font-weight: 400;
+        line-height: 1.5;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.closing.density-compact,
+      #root[data-overlay-family="cut-label"] .text-card.closing.density-compact.is-takeover,
+      #root[data-overlay-family="cut-label"] .text-card.closing.density-compact.is-ceremonial {
+        min-height: 230px;
+        padding: 36px 34px 32px !important;
+      }
+
+      /* 1440×1080 成片的阅读下限：卡片必须在手机缩放预览中仍可读。 */
+      #root[data-overlay-family="cut-label"] .text-card.concept .card-line { font-size: 33px; }
+      #root[data-overlay-family="cut-label"] .text-card.concept .card-line + .card-line { font-size: 25px; }
+      #root[data-overlay-family="cut-label"] .text-card.definition .card-title { font-size: 16px; }
+      #root[data-overlay-family="cut-label"] .text-card.definition .card-line { font-size: 21px; }
+      #root[data-overlay-family="cut-label"] .text-card.definition .card-line.is-first { font-size: 32px; }
+      #root[data-overlay-family="cut-label"] .text-card.quote .card-line,
+      #root[data-overlay-family="cut-label"] .text-card.quote.density-compact .card-line { font-size: 36px; }
+      #root[data-overlay-family="cut-label"] .text-card.contrast .pc-contrast-panel,
+      #root[data-overlay-family="cut-label"] .text-card.contrast.density-compact .pc-contrast-panel { font-size: 34px; }
+      #root[data-overlay-family="cut-label"] .text-card.list .pc-list-row,
+      #root[data-overlay-family="cut-label"] .text-card.list.density-compact .pc-list-row { font-size: 36px; }
+      #root[data-overlay-family="cut-label"] .text-card.evidence .pc-evidence-header .card-title { font-size: 16px; }
+      #root[data-overlay-family="cut-label"] .pc-evidence-number,
+      #root[data-overlay-family="cut-label"] .pc-evidence-footer { font-size: 13px; }
+      #root[data-overlay-family="cut-label"] .text-card.evidence .card-line { font-size: 20px; }
+      #root[data-overlay-family="cut-label"] .text-card.evidence .card-line.is-first { font-size: 29px; }
+      #root[data-overlay-family="cut-label"] .text-card.warning .pc-warning-heading .card-title { font-size: 18px; }
+      #root[data-overlay-family="cut-label"] .text-card.warning .card-line { font-size: 36px; }
+      #root[data-overlay-family="cut-label"] .text-card.closing .card-line { font-size: 30px; }
+
+      /* Standalone statement boards: the image yields completely so a core
+         sentence reads as the scene, rather than as a detached annotation. */
+      #root[data-overlay-family="cut-label"] .text-card[data-card-variant="statement"] {
+        min-height: 470px;
+        padding: 58px 76px !important;
+        background: var(--pc-background) !important;
+        border: 3px solid var(--pc-deep) !important;
+        box-shadow:
+          14px 14px 0 color-mix(in srgb, var(--pc-primary) 88%, transparent),
+          0 18px 38px rgba(27, 58, 92, .14) !important;
+        filter: none !important;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote[data-card-variant="statement"] {
+        padding: 42px 82px 46px !important;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote[data-card-variant="statement"] .pc-quote-mark {
+        width: 66px;
+        height: 54px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote[data-card-variant="statement"] .pc-quote-copy {
+        margin: 4px auto 12px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote[data-card-variant="statement"] .card-line {
+        font-size: 58px;
+        font-weight: 620;
+        line-height: 1.34;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote[data-card-variant="statement"] .card-line.is-last {
+        color: var(--pc-primary);
+        font-size: 74px;
+        font-weight: 780;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.quote[data-card-variant="statement"] .pc-quote-attribution {
+        margin-top: 10px;
+        color: var(--pc-muted-foreground);
+        font-size: 26px;
+        font-weight: 550;
+        letter-spacing: .08em;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.principle[data-card-variant="statement"] {
+        min-height: 480px;
+        padding: 62px 82px 66px !important;
+        background: var(--pc-deep) !important;
+        border: 0 !important;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.principle[data-card-variant="statement"] .pc-principle-heading {
+        justify-content: center;
+        gap: 20px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.principle[data-card-variant="statement"] .pc-principle-compass {
+        flex-basis: 76px;
+        width: 76px;
+        height: 76px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.principle[data-card-variant="statement"] .pc-principle-heading .card-title {
+        font-size: 22px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.principle[data-card-variant="statement"] .pc-principle-copy {
+        margin-top: 34px;
+        align-items: center;
+        gap: 10px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.principle[data-card-variant="statement"] .card-line {
+        justify-content: center;
+        font-size: 48px;
+        text-align: center;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.principle[data-card-variant="statement"] .card-line.is-last {
+        font-size: 68px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.principle[data-card-variant="statement"] .pc-principle-rule {
+        width: 160px;
+        margin: 34px auto 0;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.closing[data-card-variant="statement"] {
+        min-height: 500px;
+        padding: 66px 86px 62px !important;
+        overflow: hidden;
+        background: var(--pc-background) !important;
+        border: 3px solid var(--pc-deep) !important;
+        box-shadow:
+          14px 14px 0 color-mix(in srgb, var(--pc-primary) 88%, transparent),
+          0 18px 38px rgba(27, 58, 92, .14) !important;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.closing[data-card-variant="statement"] .card-title {
+        color: var(--pc-muted-foreground);
+        font-size: 44px;
+        font-weight: 650;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.closing[data-card-variant="statement"] .pc-closing-star {
+        width: 40px;
+        height: 40px;
+        margin: 24px auto 18px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.closing[data-card-variant="statement"] .card-line {
+        color: var(--pc-deep);
+        font-family: "BD Paper Serif", var(--bd-font-heading);
+        font-size: 72px;
+        font-weight: 800;
+        line-height: 1.24;
+      }
+
       .effect-layer.glow {
         width: 360px;
         height: 360px;

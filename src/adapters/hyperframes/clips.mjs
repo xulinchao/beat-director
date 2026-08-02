@@ -36,6 +36,7 @@ function sceneMotionAttrs(motion, phases, layout, contentCenterX, contentCenterY
     `data-motion-exit-ease="${escapeAttr(phases.exit?.ease || "power2.in")}"`,
     `data-motion-handoff-ease="${escapeAttr(phases.handoff?.ease || "power2.inOut")}"`,
     `data-motion-intensity="${number(motion.intensity ?? 0)}"`,
+    `data-motion-keyframes="${escapeAttr(JSON.stringify(Array.isArray(motion.keyframes) ? motion.keyframes : []))}"`,
     `data-layout-x="${number(layout.x ?? 0)}"`,
     `data-layout-y="${number(layout.y ?? 0)}"`,
     `data-content-center-x="${number(contentCenterX * 100)}"`,
@@ -106,7 +107,20 @@ export function renderBeatClip(
           <img data-stage-placement="${stagePlacement}" class="${sceneClass} primary-scene" src="${escapeAttr(image)}" alt="" style="${imageStyle}">
         </div>`
       : `        <img data-layout-allow-overflow="true" data-stage-placement="${stagePlacement}" class="${sceneClass} primary-scene" src="${escapeAttr(image)}" alt="" ${motionAttrs} style="${imageStyle}">`;
-  const props = (beat.props || []).map((prop) => renderPropLayer(prop, beat)).join("\n");
+  const propItems = beat.props || [];
+  const centeredBoardXs = isBoard
+    && (layout.anchor || "center") === "center"
+    && Math.abs(Number(layout.x || 0)) < 0.001
+    ? propItems
+      .map((prop) => Number(prop.layout?.x))
+      .filter((value) => Number.isFinite(value) && Math.abs(value) <= 1)
+    : [];
+  const boardPropOffsetX = centeredBoardXs.length >= 2
+    ? -(centeredBoardXs.reduce((sum, value) => sum + value, 0) / centeredBoardXs.length)
+    : 0;
+  const props = propItems
+    .map((prop) => renderPropLayer(prop, beat, { layoutOffsetX: boardPropOffsetX }))
+    .join("\n");
   const cardLayouts = resolveCardStageLayout(beat.cards || [], beat);
   const ceremonialFrame = visualSystem?.overlay_styles?.ceremonial_frame || null;
   const cards = (beat.cards || [])

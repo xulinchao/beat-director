@@ -242,7 +242,7 @@ function checkSample({ beat, time, boxes, canvas, assetQuality }) {
     }
   }
 
-  if (beat.visual_mode === "enclosed" && !boxes.cards.length) {
+  if (beat.visual_mode === "enclosed" && beat.scene?.type !== "board" && !boxes.cards.length) {
     const alphaCentroid = assetQuality?.alpha_centroid;
     const centerX = alphaCentroid
       ? primaryVisual.left + primaryVisual.width * ((Number(alphaCentroid.x) + 1) / 2)

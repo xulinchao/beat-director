@@ -23,6 +23,18 @@ function pairParts(line) {
   return { key, value: rest.join(separator), separator };
 }
 
+export function resolveCardDensity(card = {}, lines = []) {
+  const authored = String(card.variant || "").toLowerCase();
+  if (authored === "compact" || authored === "regular" || authored === "expanded") return authored;
+  if (card.occlusion_strategy === "takeover") return "expanded";
+  const counts = lines.map(lineGlyphCount);
+  const longest = Math.max(0, ...counts);
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  if (lines.length <= 3 && longest <= 8 && total <= 18) return "compact";
+  if (longest >= 15 || total >= 30 || lines.length >= 5) return "expanded";
+  return "regular";
+}
+
 /**
  * Size the card to the longest single-line unit. Never soft-wrap mid-thought;
  * never clip. Author width is a floor only.
@@ -32,7 +44,19 @@ export function fitCardWidth(card, lines = []) {
   const marked = shouldMarkCardLines(card, lines);
   const type = String(card?.type || "");
   const takeover = card?.occlusion_strategy === "takeover";
-  const glyph = takeover ? 78 : 44;
+  const statement = card?.variant === "statement";
+  const density = resolveCardDensity(card, lines);
+  const glyphByType = {
+    quote: 36,
+    contrast: 34,
+    list: 36,
+    concept: 34,
+    definition: 32,
+    principle: 40,
+    warning: 38,
+    closing: 42,
+  };
+  const glyph = takeover || statement ? 78 : (glyphByType[type] || 36);
   let content = 0;
   for (const line of lines) {
     const pair = (type === "contrast" || type === "warning" || type === "principle")
@@ -44,9 +68,41 @@ export function fitCardWidth(card, lines = []) {
       content = Math.max(content, lineGlyphCount(line) * glyph);
     }
   }
-  const estimated = Math.ceil(content + (marked ? 52 : 0) + (takeover ? 200 : 88));
-  const min = takeover ? 920 : 280;
-  const max = takeover ? 1180 : 520;
+  const estimated = Math.ceil(content + (marked ? 52 : 0) + (takeover || statement ? 200 : density === "compact" ? 72 : 96));
+  const typeMinimums = {
+    compact: {
+      concept: 380,
+      definition: 380,
+      list: 440,
+      contrast: 380,
+      quote: 460,
+      principle: 400,
+      warning: 500,
+      closing: 440,
+    },
+    regular: {
+      concept: 440,
+      definition: 440,
+      list: 460,
+      contrast: 460,
+      quote: 520,
+      principle: 460,
+      warning: 540,
+      closing: 500,
+    },
+    expanded: {
+      concept: 500,
+      definition: 500,
+      list: 520,
+      contrast: 520,
+      quote: 580,
+      principle: 520,
+      warning: 580,
+      closing: 540,
+    },
+  };
+  const min = takeover || statement ? 920 : (typeMinimums[density]?.[type] || 280);
+  const max = takeover || statement ? 1180 : type === "warning" ? 680 : density === "expanded" ? 640 : 600;
   const fitted = Math.min(max, Math.max(min, estimated));
   if (Number.isFinite(Number(card?.width))) return Math.max(Number(card.width), fitted);
   return fitted;
@@ -62,6 +118,19 @@ function defaultCardAnchor(card, _beat = {}) {
   if (card.occlusion_strategy === "takeover") return "center";
   if (card.anchor) return card.anchor;
   return "right";
+}
+
+function cardStageStyle(anchor, x = 0, y = 0) {
+  // Side rails align their outer edge to the canvas safe area. Centering a
+  // variable-width card around a percentage anchor makes compact cards drift
+  // inward and collide with the illustration they are meant to support.
+  if (anchor === "right") {
+    return `right:calc(var(--bd-safe-x) + 84px);top:calc(50% + ${cssLength(y)});translate:0 -50%;`;
+  }
+  if (anchor === "left") {
+    return `left:calc(var(--bd-safe-x) + 84px);top:calc(50% + ${cssLength(y)});translate:0 -50%;`;
+  }
+  return anchorStyle(anchor, x, y);
 }
 
 export function resolveCardStageLayout(cards = [], beat = {}) {
@@ -107,18 +176,143 @@ export function isCeremonialCard(card = {}, stage = null) {
   return takeover || card.type === "quote" || card.type === "closing";
 }
 
+const DEFINITION_CORNER_PATH = "M3 3 L19 3 L19 7 L7 7 L7 11 L15 11 L15 15 L7 15 L7 19 L3 19 Z";
+const QUOTE_CORNER_PATH = "M2 2 L2 12 Q2 16 6 16 Q10 16 10 12 Q10 8 14 8 Q18 8 18 12 L18 2 Z";
+const QUOTE_MARK_PATH = "M6 38 Q6 18 22 10 L22 18 Q14 22 14 30 L22 30 L22 38 Z M30 38 Q30 18 46 10 L46 18 Q38 22 38 30 L46 30 L46 38 Z";
+
+function renderDecorativeCorners(className, path, viewBox = "0 0 22 22") {
+  return ["tl", "tr", "br", "bl"]
+    .map((corner) => `<svg class="${className} ${corner}" data-card-decoration="corner" viewBox="${viewBox}" aria-hidden="true"><path d="${path}"></path></svg>`)
+    .join("");
+}
+
+function renderQuoteMark(position) {
+  return `<svg class="pc-quote-mark ${position}" data-card-decoration="quote-mark" viewBox="0 0 52 48" aria-hidden="true"><path d="${QUOTE_MARK_PATH}"></path></svg>`;
+}
+
+function renderPlainLines(card, lines) {
+  const marked = shouldMarkCardLines(card, lines);
+  return lines
+    .map((line, index) => renderCardLine(line, card, marked ? index : -1, index, lines.length))
+    .join("");
+}
+
+export function renderPaperCutCardContent(card = {}, lines = []) {
+  const type = String(card.type || "concept");
+  const titleText = card.title ? escapeAttr(card.title) : "";
+  const title = titleText ? `<div class="card-title">${titleText}</div>` : "";
+
+  if (type === "concept") {
+    return `<div class="pc-concept-strip" data-card-decoration="strip">
+            ${title}
+            <span class="pc-concept-index">概念</span>
+          </div>
+          <div class="pc-concept-copy">${renderPlainLines(card, lines)}</div>`;
+  }
+
+  if (type === "definition") {
+    return `<i class="pc-definition-outer" data-card-decoration="border"></i>
+          <i class="pc-definition-inner" data-card-decoration="border"></i>
+          ${renderDecorativeCorners("pc-definition-corner", DEFINITION_CORNER_PATH)}
+          <div class="pc-definition-copy">
+            ${title}
+            ${renderPlainLines(card, lines)}
+          </div>`;
+  }
+
+  if (type === "quote") {
+    return `${renderDecorativeCorners("pc-quote-corner", QUOTE_CORNER_PATH, "0 0 20 18")}
+          ${renderQuoteMark("top")}
+          <div class="pc-quote-copy">${renderPlainLines(card, lines)}</div>
+          ${title ? `<div class="card-title pc-quote-attribution">— ${titleText}</div>` : ""}
+          ${renderQuoteMark("bottom")}`;
+  }
+
+  if (type === "contrast") {
+    const panels = lines.slice(0, 2).map((line, index) => {
+      const side = index === 0 ? "left" : "right";
+      const label = index === 0 ? "甲" : "乙";
+      return `<div class="card-line pc-contrast-panel ${side}" data-card-decoration="panel" data-card-line-index="${index}">
+              <span class="pc-contrast-index">${label}</span>
+              <span class="line-text">${escapeAttr(String(line ?? ""))}</span>
+            </div>`;
+    }).join("");
+    return `${title ? `<div class="card-title pc-visually-hidden">${titleText}</div>` : ""}
+          <div class="pc-contrast-grid">${panels}</div>`;
+  }
+
+  if (type === "list") {
+    const stamps = ["壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖"];
+    const rows = lines.map((line, index) => `<div class="card-line pc-list-row" data-card-line-index="${index}">
+            <span class="line-mark" data-card-decoration="stamp" aria-hidden="true">${stamps[index] || String(index + 1)}</span>
+            <span class="line-text">${escapeAttr(String(line ?? ""))}</span>
+          </div>`).join("");
+    return `${title ? `<div class="card-title pc-list-heading">${titleText}</div>` : ""}
+          <div class="pc-list-copy">${rows}</div>`;
+  }
+
+  if (type === "evidence") {
+    const first = lines[0] == null ? "" : String(lines[0]);
+    const rest = lines.slice(1);
+    return `<div class="pc-evidence-header" data-card-decoration="header">
+            ${title}
+            <span class="pc-evidence-number">No.027</span>
+          </div>
+          <div class="pc-evidence-copy">
+            ${first ? `<div class="card-line is-first" data-card-line-index="0"><span class="line-text">${escapeAttr(first)}</span></div>` : ""}
+            ${rest.map((line, index) => `<div class="card-line" data-card-line-index="${index + 1}"><span class="line-text">${escapeAttr(String(line ?? ""))}</span></div>`).join("")}
+          </div>
+          <div class="pc-evidence-footer" data-card-decoration="footer">档案 · 研究记录</div>`;
+  }
+
+  if (type === "warning") {
+    return `<div class="pc-warning-heading">
+            <svg class="pc-warning-icon" data-card-decoration="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 21H2L12 3Zm0 5-1 7h2l-1-7Zm0 9.5a1.25 1.25 0 1 0 .01 0Z"></path></svg>
+            ${title}
+          </div>
+          <div class="pc-warning-copy">${renderPlainLines(card, lines)}</div>
+          <i class="pc-warning-scallop" data-card-decoration="scallop"></i>`;
+  }
+
+  if (type === "principle") {
+    const heading = titleText || "方向准则";
+    return `<div class="pc-principle-heading" data-card-decoration="heading">
+            <svg class="pc-principle-compass" data-card-decoration="compass" viewBox="0 0 64 64" aria-hidden="true">
+              <circle cx="32" cy="32" r="27"></circle>
+              <path d="M39 25 34 34 25 39 30 30 39 25Z"></path>
+              <circle cx="32" cy="32" r="3"></circle>
+            </svg>
+            <div class="card-title">${heading}</div>
+          </div>
+          <div class="pc-principle-copy">${renderPlainLines(card, lines)}</div>
+          <i class="pc-principle-rule" data-card-decoration="rule"></i>`;
+  }
+
+  if (type === "closing") {
+    return `<i class="pc-closing-rule top" data-card-decoration="rule"></i>
+          ${title}
+          <svg class="pc-closing-star" data-card-decoration="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L14 10 L22 12 L14 14 L12 22 L10 14 L2 12 L10 10 Z"></path></svg>
+          <div class="pc-closing-copy">${renderPlainLines(card, lines)}</div>
+          <i class="pc-closing-rule bottom" data-card-decoration="rule"></i>`;
+  }
+
+  return `${title}${renderPlainLines(card, lines)}`;
+}
+
 export function renderCardLayer(card, beat, stage = null, options = {}) {
   const timing = layerTiming(card, beat);
   const lines = Array.isArray(card.lines) ? card.lines : card.text ? [card.text] : [];
   const marked = shouldMarkCardLines(card, lines);
-  const body = lines.map((line, index) => renderCardLine(line, card, marked ? index : -1)).join("");
-  const title = card.title ? `<div class="card-title">${escapeAttr(card.title)}</div>` : "";
+  const content = renderPaperCutCardContent(card, lines);
+  const directCardTypes = new Set(["concept", "definition", "quote", "contrast", "list", "evidence", "warning", "principle", "closing"]);
   const width = cssLength(fitCardWidth(card, lines), 360);
+  const widthNumber = fitCardWidth(card, lines);
+  const density = resolveCardDensity(card, lines);
   const strategy = card.occlusion_strategy || "orbit";
   const takeover = strategy === "takeover" || stage?.takeover === true;
   const relay = stage?.relay === true;
   const ceremonial = isCeremonialCard(card, stage);
-  const frameSrc = ceremonial && options.ceremonialFrame
+  const frameSrc = !directCardTypes.has(String(card.type || "concept")) && ceremonial && options.ceremonialFrame
     ? String(options.ceremonialFrame)
     : "";
   const anchor = stage?.anchor || (takeover ? (card.anchor || "center") : (card.anchor || "right"));
@@ -130,7 +324,9 @@ export function renderCardLayer(card, beat, stage = null, options = {}) {
     : "";
   const paperMotif = resolveCardPaperMotif(card, beat);
   // Ceremonial frame owns the border language; keep corner stamps for rail cards only.
-  const ornament = frameSrc ? "" : renderCardPaperOrnament(paperMotif);
+  const ornament = frameSrc || directCardTypes.has(String(card.type || "concept"))
+    ? ""
+    : renderCardPaperOrnament(paperMotif);
   const frame = frameSrc
     ? `<img class="card-ceremonial-frame" src="${escapeAttr(frameSrc)}" alt="" aria-hidden="true" data-layout-allow-overflow="true">`
     : "";
@@ -143,13 +339,13 @@ export function renderCardLayer(card, beat, stage = null, options = {}) {
     takeover ? "is-takeover" : "",
     relay ? "is-relay" : "",
     frameSrc ? "is-ceremonial" : "",
+    `density-${density}`,
   ].filter(Boolean).join(" ");
-  return `        <div id="${escapeAttr(beat.beat_id)}-${escapeAttr(card.id)}" class="${classes}" data-component="${escapeAttr(card.type || "concept")}" data-card-variant="${escapeAttr(card.variant || "default")}" data-card-motif="${escapeAttr(paperMotif)}" data-layer-kind="card" data-card-anchor="${escapeAttr(anchor)}" data-card-occlusion="${escapeAttr(strategy)}"${markAttr}${relayAttr} data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(card.motion?.enter || "reveal")}" data-layer-enter-duration="${Number(card.motion?.enter_duration ?? 0.4)}" data-layer-enter-ease="${escapeAttr(card.motion?.enter_ease || "power3.out")}" data-layer-stagger="${Number(card.motion?.stagger ?? 0.08)}" data-layer-exit="${escapeAttr(card.motion?.exit || "fade")}" data-layer-exit-duration="${Number(card.motion?.exit_duration ?? 0.24)}" style="${anchorStyle(anchor, x, y)}width:${width};">
+  return `        <div id="${escapeAttr(beat.beat_id)}-${escapeAttr(card.id)}" class="${classes}" data-component="${escapeAttr(card.type || "concept")}" data-card-variant="${escapeAttr(card.variant || "default")}" data-card-density="${density}" data-card-width="${Number(widthNumber)}" data-card-motif="${escapeAttr(paperMotif)}" data-layer-kind="card" data-card-anchor="${escapeAttr(anchor)}" data-card-occlusion="${escapeAttr(strategy)}"${markAttr}${relayAttr} data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(card.motion?.enter || "reveal")}" data-layer-enter-duration="${Number(card.motion?.enter_duration ?? 0.4)}" data-layer-enter-ease="${escapeAttr(card.motion?.enter_ease || "power3.out")}" data-layer-stagger="${Number(card.motion?.stagger ?? 0.08)}" data-layer-exit="${escapeAttr(card.motion?.exit || "fade")}" data-layer-exit-duration="${Number(card.motion?.exit_duration ?? 0.24)}" style="${cardStageStyle(anchor, x, y)}width:${width};">
           <i class="card-corner c1"></i><i class="card-corner c2"></i><i class="card-corner c3"></i><i class="card-corner c4"></i>
           ${frame}
           ${ornament}
-          ${title}
-          ${body}
+          ${content}
           <div class="card-bar"></div>
         </div>`;
 }
@@ -193,24 +389,51 @@ function renderCardPaperOrnament(motif) {
           <span class="card-paper-ornament ornament-seal" aria-hidden="true"><svg viewBox="0 0 32 32"><path fill-rule="evenodd" d="M16 2 30 16 16 30 2 16 16 2zm0 8a6 6 0 1 0 .01 0zM13 16h6v2h-6z"></path></svg></span>`;
 }
 
-function renderCardLine(line, card, markIndex = -1) {
+function renderCardLine(line, card, markIndex = -1, lineIndex = 0, lineCount = 1) {
   const text = String(line ?? "");
   const separator = text.includes("：") ? "：" : text.includes(":") ? ":" : "";
   const mark = markIndex >= 0
     ? `<span class="line-mark" aria-hidden="true">${MARK_GLYPHS[markIndex] || String(markIndex + 1)}</span>`
     : "";
+  const positionClass = lineIndex === 0
+    ? " is-first"
+    : lineIndex === lineCount - 1
+      ? " is-last"
+      : "";
+  const lineAttrs = ` data-card-line-index="${lineIndex}"`;
   if ((card.type === "contrast" || card.type === "warning" || card.type === "principle") && separator) {
     const [key, ...rest] = text.split(separator);
-    return `<div class="card-line card-pair${mark ? " has-mark" : ""}">${mark}<span class="pair-key">${escapeAttr(key)}</span><span class="pair-value">${escapeAttr(rest.join(separator))}</span></div>`;
+    return `<div class="card-line card-pair${positionClass}${mark ? " has-mark" : ""}"${lineAttrs}>${mark}<span class="pair-key">${escapeAttr(key)}</span><span class="pair-value">${escapeAttr(rest.join(separator))}</span></div>`;
   }
-  return `<div class="card-line${mark ? " has-mark" : ""}">${mark}<span class="line-text">${escapeAttr(text)}</span></div>`;
+  return `<div class="card-line${positionClass}${mark ? " has-mark" : ""}"${lineAttrs}>${mark}<span class="line-text">${escapeAttr(text)}</span></div>`;
 }
 
-export function renderPropLayer(prop, beat) {
+export function renderPropLayer(prop, beat, options = {}) {
   const timing = layerTiming(prop, beat);
+  const layout = prop.layout || {};
+  const normalizedOffset = (value, offset = 0) => {
+    const numeric = Number(value);
+    const adjusted = numeric + Number(offset || 0);
+    if (Number.isFinite(adjusted) && Math.abs(adjusted) <= 1) return `${adjusted * 50}%`;
+    return value;
+  };
   const scale = Number(prop.scale ?? 1);
-  const stageStyle = anchorStyle(prop.anchor || "center", prop.x, prop.y);
-  return `        <img id="${escapeAttr(beat.beat_id)}-${escapeAttr(prop.id)}" class="support-layer prop-layer ${escapeAttr(prop.type || "prop")}" data-component="prop" data-layer-kind="prop" data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(prop.motion?.enter || "fade_scale")}" data-layer-enter-duration="${Number(prop.motion?.enter_duration ?? 0.38)}" data-layer-enter-ease="${escapeAttr(prop.motion?.enter_ease || "power3.out")}" data-layer-exit="${escapeAttr(prop.motion?.exit || "fade")}" data-layer-exit-duration="${Number(prop.motion?.exit_duration ?? 0.22)}" src="${escapeAttr(prop.image_file)}" alt="" style="${stageStyle}width:${cssLength(prop.width, 180)};height:auto;--layer-scale:${Number.isFinite(scale) ? scale : 1};">`;
+  const layoutScale = Number(layout.scale);
+  const inferredWidth = Number.isFinite(layoutScale) && layoutScale > 0 && layoutScale <= 2
+    ? layoutScale * 1024
+    : 180;
+  const resolvedWidth = Number.isFinite(Number(prop.width))
+    ? Number(prop.width)
+    : inferredWidth;
+  const stageStyle = anchorStyle(
+    prop.anchor || layout.anchor || "center",
+    prop.x ?? normalizedOffset(layout.x, options.layoutOffsetX),
+    prop.y ?? normalizedOffset(layout.y),
+  );
+  const fixedCentering = Number.isFinite(resolvedWidth)
+    ? `translate:none;margin-left:${-resolvedWidth / 2}px;margin-top:${-resolvedWidth / 2}px;`
+    : "";
+  return `        <img id="${escapeAttr(beat.beat_id)}-${escapeAttr(prop.id)}" class="support-layer prop-layer ${escapeAttr(prop.type || "prop")}" data-component="prop" data-layer-kind="prop" data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(prop.motion?.enter || "fade_scale")}" data-layer-enter-duration="${Number(prop.motion?.enter_duration ?? 0.38)}" data-layer-enter-ease="${escapeAttr(prop.motion?.enter_ease || "power3.out")}" data-layer-exit="${escapeAttr(prop.motion?.exit || "fade")}" data-layer-exit-duration="${Number(prop.motion?.exit_duration ?? 0.22)}" src="${escapeAttr(prop.image_file)}" alt="" style="${stageStyle}${fixedCentering}width:${cssLength(prop.width, inferredWidth)};height:auto;--layer-scale:${Number.isFinite(scale) ? scale : 1};">`;
 }
 
 export function renderEffectLayer(effect, beat) {

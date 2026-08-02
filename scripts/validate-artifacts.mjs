@@ -42,7 +42,9 @@ function findBeatClips(source) {
     const images = [...block.matchAll(/<img\b[^>]*>/g)].map((item) => attrsFromTag(item[0]));
     const primaryImage = images.find((attrs) => hasClass(attrs, "primary-scene"));
     const sceneNodes = [...block.matchAll(/<(?:div|img)\b[^>]*>/g)].map((item) => attrsFromTag(item[0]));
-    const primary = sceneNodes.find((attrs) => hasClass(attrs, "primary-scene-motion")) || primaryImage;
+    const primary = sceneNodes.find((attrs) => hasClass(attrs, "primary-scene-motion"))
+      || sceneNodes.find((attrs) => hasClass(attrs, "primary-scene"))
+      || primaryImage;
     clips.push({
       attrs: divAttrs,
       image: primaryImage?.src || "",
@@ -176,7 +178,7 @@ for (const [index, beat] of beats.entries()) {
   if (Math.abs(Number(attrs["data-beat-start"]) - beat.start) > 0.01) fail(`${beat.beat_id} narration start mismatch`);
   if (Math.abs(Number(attrs["data-beat-end"]) - beat.end) > 0.01) fail(`${beat.beat_id} narration end mismatch`);
   if (attrs["data-transition-in"] !== beat.transition_in.type) fail(`${beat.beat_id} transition type mismatch`);
-  if (clip.image !== beat.scene.image_file) fail(`${beat.beat_id} clip image mismatch`);
+  if (clip.image !== (beat.scene.image_file || "")) fail(`${beat.beat_id} clip image mismatch`);
   if (clip.propCount !== beat.props.length) fail(`${beat.beat_id} prop layer count mismatch`);
   if (clip.cardCount !== beat.cards.length) fail(`${beat.beat_id} card layer count mismatch`);
   if (clip.effectCount !== beat.effects.length) fail(`${beat.beat_id} effect layer count mismatch`);

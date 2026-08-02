@@ -67,6 +67,15 @@ export function analyzeAestheticQuality(storyboard) {
         const a = support[i];
         const b = support[j];
         const bothCards = (beat.cards || []).includes(a) && (beat.cards || []).includes(b);
+        const bothProps = (beat.props || []).includes(a) && (beat.props || []).includes(b);
+        // A staged cast board accumulates separately animated members into one
+        // ensemble anchor. Shared `serves: cast` is the explicit grouping signal.
+        if (bothProps
+          && beat.scene?.type === "board"
+          && a.serves === "cast"
+          && b.serves === "cast") {
+          continue;
+        }
         // Same-anchor relay stack: previous softens; not two competing secondary foci.
         if (bothCards) {
           const anchorA = a.occlusion_strategy === "takeover" ? (a.anchor || "center") : (a.anchor || "right");

@@ -51,6 +51,7 @@ import {
   shouldMarkCardLines,
   renderCardLayer,
   renderPropLayer,
+  resolveCardDensity,
   resolveCardPaperMotif,
   resolveCardStageLayout,
 } from "../src/components/hyperframes-layers.mjs";
@@ -224,6 +225,15 @@ test("card motion table maps sentence job to choreography and band to numbers", 
   assert.match(timeline, /rise_lines/);
   assert.match(timeline, /stagger_list/);
   assert.match(timeline, /line-mark/);
+  assert.match(timeline, /conceptStrip/);
+  assert.match(timeline, /definitionCorners/);
+  assert.match(timeline, /quoteMarks/);
+  assert.match(timeline, /contrastPanels/);
+  assert.match(timeline, /warningIcon/);
+  assert.match(timeline, /principleCompass/);
+  assert.match(timeline, /principleRule/);
+  assert.match(timeline, /closingRules/);
+  assert.match(timeline, /\{ x: -18 \}/);
 });
 
 test("collection cards auto-mark and widen instead of clipping single-line copy", () => {
@@ -234,6 +244,13 @@ test("collection cards auto-mark and widen instead of clipping single-line copy"
   assert.ok(wide >= 400, `expected quote auto-fit width >= 400, got ${wide}`);
   const closing = fitCardWidth({ type: "closing", width: 280 }, ["心＝马背上的猴子", "骑手＝元神三藏"]);
   assert.ok(closing >= 400, `expected closing widen beyond 280, got ${closing}`);
+  assert.ok(fitCardWidth({ type: "list" }, ["a", "b"]) >= 440);
+  assert.ok(fitCardWidth({ type: "contrast" }, ["a", "b"]) >= 380);
+  assert.ok(fitCardWidth({ type: "warning" }, ["a", "b"]) >= 500);
+  assert.ok(fitCardWidth({ type: "principle", variant: "statement" }, ["a", "b"]) >= 920);
+  assert.ok(fitCardWidth({ type: "principle" }, ["平时不说话", "唯有他知道方向"]) >= 400);
+  assert.equal(resolveCardDensity({ type: "contrast" }, ["再刷5分钟", "赶紧睡"]), "compact");
+  assert.equal(resolveCardDensity({ type: "quote" }, ["一条明显超过常规长度且必须完整保留的引用原文"]), "expanded");
   const html = renderCardLayer({
     id: "c1",
     type: "list",
@@ -243,7 +260,8 @@ test("collection cards auto-mark and widen instead of clipping single-line copy"
     duration: 2,
     width: 280,
   }, { beat_id: "beat_x", duration: 2 });
-  assert.doesNotMatch(html, /line-mark/);
+  assert.match(html, /pc-list-row/);
+  assert.match(html, /data-card-decoration="stamp"/);
   const quoteHtml = renderCardLayer({
     id: "q1",
     type: "quote",
@@ -256,7 +274,10 @@ test("collection cards auto-mark and widen instead of clipping single-line copy"
   assert.match(quoteHtml, /width:(\d+)px/);
   assert.ok(Number(quoteHtml.match(/width:(\d+)px/)[1]) >= 400);
   assert.match(quoteHtml, /data-card-motif="monkey"/);
-  assert.match(quoteHtml, /card-paper-ornament/);
+  assert.match(quoteHtml, /pc-quote-mark top/);
+  assert.match(quoteHtml, /pc-quote-mark bottom/);
+  assert.match(quoteHtml, /pc-quote-corner/);
+  assert.doesNotMatch(quoteHtml, /card-paper-ornament/);
   const ceremonialHtml = renderCardLayer({
     id: "q2",
     type: "quote",
@@ -267,10 +288,36 @@ test("collection cards auto-mark and widen instead of clipping single-line copy"
   }, { beat_id: "beat_q2", duration: 2 }, null, {
     ceremonialFrame: "assets/decor/frame-ornate.png",
   });
-  assert.match(ceremonialHtml, /is-ceremonial/);
-  assert.match(ceremonialHtml, /card-ceremonial-frame/);
-  assert.match(ceremonialHtml, /assets\/decor\/frame-ornate\.png/);
+  assert.doesNotMatch(ceremonialHtml, /is-ceremonial/);
+  assert.doesNotMatch(ceremonialHtml, /card-ceremonial-frame/);
+  assert.doesNotMatch(ceremonialHtml, /assets\/decor\/frame-ornate\.png/);
   assert.doesNotMatch(ceremonialHtml, /card-paper-ornament/);
+  const contrastHtml = renderCardLayer({
+    id: "compare",
+    type: "contrast",
+    title: "对比",
+    lines: ["A", "B"],
+    start: 0,
+    duration: 2,
+  }, { beat_id: "beat_compare", duration: 2 });
+  assert.match(contrastHtml, /pc-contrast-panel left/);
+  assert.match(contrastHtml, /pc-contrast-panel right/);
+  assert.match(contrastHtml, /density-compact/);
+  assert.match(contrastHtml, /data-card-density="compact"/);
+  assert.match(contrastHtml, /right:calc\(var\(--bd-safe-x\) \+ 84px\)/);
+  assert.match(contrastHtml, /data-card-line-index="1"/);
+  const principleHtml = renderCardLayer({
+    id: "direction",
+    type: "principle",
+    lines: ["平时不说话", "唯有他知道方向"],
+    start: 0,
+    duration: 2,
+  }, { beat_id: "beat_direction", duration: 2 });
+  assert.match(principleHtml, /pc-principle-heading/);
+  assert.match(principleHtml, /pc-principle-compass/);
+  assert.match(principleHtml, /pc-principle-rule/);
+  assert.match(principleHtml, /方向准则/);
+  assert.doesNotMatch(principleHtml, /card-paper-ornament/);
   assert.equal(resolveCardPaperMotif({ id: "cast", lines: ["猴子", "八戒", "沙僧"] }), "troupe");
   assert.equal(resolveCardPaperMotif({ id: "rider", lines: ["骑手＝元神三藏"] }), "monk");
   assert.equal(resolveCardPaperMotif({ type: "closing", lines: ["心＝猴子", "骑手＝元神三藏"] }), "monk");
@@ -343,12 +390,14 @@ test("takeover centers and widens; relay stacks same-anchor cards", () => {
   });
   assert.doesNotMatch(wideProp, /data-semantic-role=/);
   assert.match(wideProp, /left:calc\(76% \+ 0px\)/);
+  assert.match(wideProp, /margin-left:-240px/);
   assert.match(wideProp, /width:480px/);
   assert.doesNotMatch(wideProp, /\+ 140px/);
 
   const timeline = renderHyperframesTimeline();
   assert.match(timeline, /takeover/);
   assert.match(timeline, /cardRelay/);
+  assert.match(timeline, /prevEnd > layerStart/);
 });
 
 test("scene entrance establishes its visual anchor on the exact first frame", () => {
@@ -357,6 +406,21 @@ test("scene entrance establishes its visual anchor on the exact first frame", ()
   assert.match(timeline, /tl\.to\(img, toVars, entranceStart\)/);
   assert.match(timeline, /if \(!enclosed\) \{/);
   assert.doesNotMatch(timeline, /tl\.fromTo\(img, fromVars, toVars, entranceStart\)/);
+});
+
+test("authored scene keyframes compile into seek-safe GSAP poses", () => {
+  const storyboard = hydrateStoryboard(sampleStoryboard());
+  const beat = storyboard.beats[0];
+  beat.motion.keyframes = [
+    { at: 0.6, duration: 0.7, x: 64, y: 8, scale: 1.04, ease: "power2.inOut" },
+    { at: 1.8, duration: 0.6, x: -48, y: 36, scale: 1.12, ease: "power3.out" },
+  ];
+  const clip = renderBeatClip(beat, "enclosed", 0, 1, null, 2, storyboard.visual_system);
+  const timeline = renderHyperframesTimeline();
+  assert.match(clip, /data-motion-keyframes=/);
+  assert.match(clip, /&quot;at&quot;:0\.6/);
+  assert.match(timeline, /JSON\.parse\(img\.dataset\.motionKeyframes/);
+  assert.match(timeline, /tl\.to\(img, vars, beatStart \+ at\)/);
 });
 
 test("board scene compiles without image and skips asset jobs", () => {
@@ -478,6 +542,22 @@ test("quality warns when permanent layout bias has no stage consumer", () => {
   assert.ok(!withConsumer.issues.some((issue) => issue.code === "layout_stage_bias_without_consumer"));
 });
 
+test("staged cast props can accumulate as one board ensemble", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].scene = { type: "board", description: "三角色依次入场并最终同屏" };
+  raw.beats[0].props = [
+    { id: "monkey", image_file: "assets/monkey.png", start: 0, duration: 2, serves: "cast" },
+    { id: "pig", image_file: "assets/pig.png", start: 0.7, duration: 1.3, serves: "cast" },
+    { id: "monk", image_file: "assets/monk.png", start: 1.4, duration: 0.6, serves: "cast" },
+  ];
+  const ensemble = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.ok(!ensemble.issues.some((issue) => issue.code === "secondary_focus_overlap"));
+
+  raw.beats[0].props[2].serves = "context";
+  const ungrouped = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.ok(ungrouped.issues.some((issue) => issue.code === "secondary_focus_overlap"));
+});
+
 test("quality warns when takeover or board quotas are exceeded", () => {
   const raw = sampleStoryboard();
   raw.beats = Array.from({ length: 6 }, (_, index) => ({
@@ -578,6 +658,33 @@ test("quality warns when energy fields are missing on longer boards", () => {
   assert.ok(quality.issues.some((issue) => issue.code === "energy_fields_missing"));
 });
 
+test("quality blocks primary shots longer than the configured duration limit", () => {
+  const raw = sampleStoryboard();
+  raw.directing_plan = {
+    ...(raw.directing_plan || {}),
+    pacing_rules: {
+      maximum_beat_seconds: 6,
+    },
+  };
+  raw.beats[0].duration = 6.2;
+  raw.beats[0].end = raw.beats[0].start + 6.2;
+  raw.beats[0].motion = {
+    ...raw.beats[0].motion,
+    hold: "slow_push_in",
+  };
+
+  const quality = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  const issue = quality.issues.find((item) => item.code === "beat_duration_exceeds_limit");
+  assert.ok(issue);
+  assert.equal(issue.severity, "error");
+  assert.equal(quality.blocking, true);
+
+  raw.beats[0].duration = 6;
+  raw.beats[0].end = raw.beats[0].start + 6;
+  const atLimit = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.ok(!atLimit.issues.some((item) => item.code === "beat_duration_exceeds_limit"));
+});
+
 test("visual-system changes invalidate the canonical storyboard hash", () => {
   const normalized = hydrateStoryboard(sampleStoryboard());
   const first = storyboardHash(normalized);
@@ -654,9 +761,13 @@ test("bridged projects warn when unit_plan or continuity is missing", () => {
 test("shot prompt contains five executable layers and approved visual direction", () => {
   const storyboard = hydrateStoryboard(sampleStoryboard());
   const prompt = buildShotPrompt(storyboard.beats[0], storyboard);
-  for (const label of ["主体：", "主体动作：", "场景：", "空间取景：", "镜头：", "已批准视觉方向："]) {
+  for (const label of ["风格：", "主体：", "动作：", "场景：", "目的：", "细节："]) {
     assert.match(prompt, new RegExp(label));
   }
+  const positions = ["风格：", "主体：", "动作：", "场景：", "目的：", "细节："]
+    .map((label) => prompt.indexOf(label));
+  assert.deepEqual([...positions].sort((a, b) => a - b), positions);
+  assert.ok(prompt.length < 1400, `prompt should stay compact, got ${prompt.length} chars`);
 });
 
 test("shot bridge exposes content-free atomic composition dimensions", () => {
@@ -765,6 +876,12 @@ test("shot bridge compiles abstract grammar without reference-image subject leak
     /\b(desk|cabinet|machine|tabletop|map|bench|road|wall|tree|ruler|bridge)\b/i,
   );
   assert.ok(!analyzeStoryboardQuality(storyboard).issues.some((issue) => issue.code.startsWith("shot_bridge_")));
+
+  raw.beats[0].scene.prompt = "Common instruction leaking the next scene.\nStage focus: current scene only.";
+  const focusedStoryboard = hydrateStoryboard(raw);
+  const focusedPrompt = buildShotPrompt(focusedStoryboard.beats[0], focusedStoryboard);
+  assert.match(focusedPrompt, /场景专属指令：current scene only/);
+  assert.doesNotMatch(focusedPrompt, /leaking the next scene/);
 });
 
 test("shot bridge blocks unexplained authored terminations and missing explicit decisions", () => {
@@ -881,6 +998,17 @@ test("visual presets are original, complete, and compile to CSS variables", () =
   assert.match(css, /\.text-card/);
   assert.match(css, /object-fit: cover/);
   assert.match(css, /\.prop-layer\s*\{/);
+  assert.match(css, /max-width: none/);
+  assert.match(css, /\.text-card\.list \.pc-list-row/);
+  assert.match(css, /\.pc-contrast-panel\.left/);
+  assert.match(css, /writing-mode: vertical-rl/);
+  assert.match(css, /\.text-card\.closing \.card-title/);
+  assert.match(css, /\.pc-definition-corner/);
+  assert.match(css, /\.pc-quote-mark/);
+  assert.match(css, /\.pc-warning-scallop/);
+  assert.match(css, /data-card-variant="statement"/);
+  assert.match(css, /font-size: 72px/);
+  assert.match(css, /\.pc-closing-star/);
   assert.doesNotMatch(css, /data-semantic-role/);
   const fontCss = renderHyperframesStyles({
     canvas: storyboard.canvas,
@@ -922,10 +1050,14 @@ test("dual prompt compiler preserves theme while enforcing mode grammar", () => 
   raw.visual_system = {
     theme_id: "neutral-editorial",
     rationale: "使用中性编辑插画验证双模式编译。",
+    identity_anchors: ["甲角色、乙角色保持固定造型，不得互换。"],
   };
   const enclosed = hydrateStoryboard(raw);
   const enclosedPrompt = buildShotPrompt(enclosed.beats[0], enclosed);
-  assert.match(enclosedPrompt, /风格锚点：/);
+  assert.match(enclosedPrompt, /风格：/);
+  assert.match(enclosedPrompt, /身份只服从主体与场景明确点名的角色/);
+  assert.doesNotMatch(enclosedPrompt, /甲角色|乙角色/);
+  assert.match(enclosedPrompt, /纯白 #FFFFFF 背景/);
   assert.match(enclosedPrompt, /透明 PNG/);
   assert.equal(analyzePromptSet(enclosed).blocking, false);
 
@@ -980,7 +1112,7 @@ test("enclosed backend creates deterministic image and alpha-processing jobs", (
   assert.equal(first.jobs[0].input_sha256, second.jobs[0].input_sha256);
 });
 
-test("enclosed backend refuses composition-mismatched generated assets", () => {
+test("enclosed backend records composition debt without blocking centered transparent assets", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "beat-director-enclosed-composition-"));
   const raw = sampleStoryboard();
   raw.visual_system = { theme_id: "neutral-editorial", rationale: "测试构图反向验收。" };
@@ -997,8 +1129,13 @@ test("enclosed backend refuses composition-mismatched generated assets", () => {
   const target = path.join(root, raw.beats[0].scene.image_file);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   writeRgbaPng(target, 20, 20, (x, y) => x >= 8 && x <= 15 && y >= 6 && y <= 13 ? 255 : 0);
+  const compositionIssues = assessCompositionAdherence(
+    inspectPng(target),
+    storyboard.beats[0].scene.composition,
+  );
+  assert.ok(compositionIssues.some((issue) => issue.code === "asset_balance_mismatch"));
   const checked = createEnclosedJobs(root, storyboard, first);
-  assert.equal(checked.jobs[0].status, "needs-composition-review");
+  assert.equal(checked.jobs[0].status, "complete");
 });
 
 test("metaphor brief quality gate requires a physical visible action", () => {

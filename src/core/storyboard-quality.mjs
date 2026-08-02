@@ -286,6 +286,20 @@ export function analyzeStoryboardQuality(storyboard) {
     }
   }
   const durations = beats.map((beat) => Number(beat.duration));
+  const configuredMaxBeatSeconds = Number(
+    storyboard.directing_plan?.pacing_rules?.maximum_beat_seconds ?? 6,
+  );
+  const maxBeatSeconds = Number.isFinite(configuredMaxBeatSeconds) && configuredMaxBeatSeconds > 0
+    ? configuredMaxBeatSeconds
+    : 6;
+  const overlongBeats = beats.filter((beat) => Number(beat.duration) > maxBeatSeconds + 0.001);
+  if (overlongBeats.length) {
+    add(
+      "beat_duration_exceeds_limit",
+      `${overlongBeats.map((beat) => `${beat.beat_id} (${Number(beat.duration).toFixed(3)}s)`).join("、")} 超过主镜头 ${maxBeatSeconds}s 上限；请按语义边界拆成新 Beat，不能只靠缓慢推拉或漂移掩盖长时间停留。`,
+      "error",
+    );
+  }
   for (let index = 2; index < durations.length; index += 1) {
     if (durations.slice(index - 2, index + 1).every((value) => Math.abs(value - durations[index]) <= 0.25)) {
       add("duration_rhythm_flat", `${beats[index - 2].beat_id}–${beats[index].beat_id} 镜头时长过于平均，缺少节奏差。`);

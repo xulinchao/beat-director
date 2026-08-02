@@ -81,6 +81,9 @@ Does this sentence contain a structure the audience must remember?
 ## 卡片文案规则
 
 - 优先 1–3 可见行。**每行是一个横向记忆单元**（左 → 右，读完）。
+- 卡片尺寸由内容驱动，不由 `type` 固定成同一块板：编译器按最长行与总字量判定
+  `compact` / `regular` / `expanded`，短句应降低宽高与内边距，长句才扩展。
+- `card.width` 只是作者下限；不得用固定大高度补偿字号，也不得让短句卡占满侧轨。
 - **默认不要把一个想法折到第二行。** 折行迫使上下重读，显块，与卡动画打架。
 - 窄轨一行太长：**加宽卡以适配**（编译器 auto-fit）或**缩短 / 拆成两个记忆行** — 绝不用 `overflow` 裁字，也不要软折一句。
 - 遮挡是**舞台问题**，不是排版问题：保持单行，再用 `shift_scene` / `split_stage` / `deemphasize_scene` / `handoff_hide` 清场。
@@ -101,6 +104,7 @@ Does this sentence contain a structure the audience must remember?
 | 引用 / 原文 | 书评句、格言、源文措辞 | `type: quote` 居中引文板；每个 `lines[]` 行一个想法；宽度适配 | 整卡壳 → 居中行作为一组升起。 |
 | 列举（逐步） | 观众须先 A 再 B 再 C，或每项稍后展开 | 错开 mini-card **或** 一张卡显式 `motion.enter: "stagger_list"` | 仅 opt-in。永不当 `list` 的静默默认。 |
 | 对比 | 「不是 X 而是 Y」「X 对 Y」 | 配对行或 A/B 卡；每侧一行 | 整卡 enter；终态两侧可见。 |
+| 短对比 | 两侧都不超过约 8 个字 | 两条扁平色条纵向排列；第一条落地后第二条接力出现 | 同向滑入，保留短停顿；不用高大的双栏板。 |
 | 左右对决 | 口播说左边…右边… / 一个说…一个说…且场景已是双舞台 | **两张** mini-card 在对向锚点，对齐各声部；双方落地后可选第三中心问题。**不要**把两声塞进单右轨堆 — 与口播几何打架。 | 每侧错开 `slap` / `reveal`；场景作对决舞台（`orbit` / 轻 `deemphasize`），非单 `split_stage` 轨。 |
 | 步骤 / 序列 | 「首先，然后，最后」 | 有编号感 mini-card，无英文元标签 | 口播到时 reveal 每步 — 仅此时用 stagger。 |
 | 定义 | 先命名术语再解释 | 术语 + 一条短单行解释 | 整卡 `reveal`。 |
@@ -142,6 +146,8 @@ Does this sentence contain a structure the audience must remember?
 - 场景 `layout.x/y` 保持居中静息（`0` / `0`，除非导演明确要固定偏移）。
 - 卡片清场是 **motion handoff**，不是永久场景偏置。
 - 优先右轨卡；**宽度 auto-fit 最长单行单元**（`1440×1080` 上常 280–480px），高于字幕安全底带。不要强迫窄轨导致裁切或中间折行。
+- 侧轨卡把编译后的实际宽度交给遮挡动效；舞台按卡宽确定缩放与位移，保证主体与卡之间有明确沟槽，并保留画布安全边距。
+- `left` / `right` 侧轨按画布安全区的外边缘对齐，不以百分比锚点居中。卡片随内容变窄时应向画布外侧收回，不得向主体漂移。
 
 大卡卡住脸还叫 `orbit` 则避免。若 `orbit` 放不下，用 `shift_scene`、`deemphasize_scene` 或 `handoff_hide`。
 
