@@ -65,6 +65,7 @@ semantic-layer fields. Prefer fixing image plans over compensating in render.
   `beat.layout` + optical centering; card clearance uses occlusion motion, not
   balance→layout or balance→card-rail inference (`src/core/stage-placement.mjs`).
 - BOX growth follows `references/zh-CN/recipe-intake.md` (one recipe per change set; docs → registry → unit test; no Remotion).
+- All other external ideas follow `references/zh-CN/external-knowledge-intake.md`: case first, derived evidence before canonical state, one concept per change set, and no Core expansion without cross-case proof.
 - Enclosed assets: after background removal, opaque-bounding-box center-crop back to 1:1 before acceptance. Card clearance uses occlusion motion from a centered rest layout.
 
 ## Commands

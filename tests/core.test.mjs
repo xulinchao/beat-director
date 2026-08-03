@@ -34,8 +34,11 @@ import {
 import { renderHyperframesStyles } from "../src/visual-system/hyperframes-style.mjs";
 import { listVisualPresets, resolveVisualSystem } from "../src/visual-system/presets.mjs";
 import { listThemePacks } from "../src/visual-system/theme-packs.mjs";
+import { compileThemePrompt, resolveThemeContract } from "../src/visual-system/theme-contract.mjs";
+import { visualSystemToCssVariables } from "../src/visual-system/style-bridge.mjs";
 import { recommendStyle } from "../src/workflows/style-recommendation.mjs";
 import { renderChineseReview } from "../src/workflows/storyboard-review.mjs";
+import { planFirstAppearanceAudit } from "../src/workflows/first-appearance-audit.mjs";
 import { createEnclosedJobs } from "../src/adapters/enclosed/native-backend.mjs";
 import { ENERGY_BAND_MOTION } from "../src/motion-system/energy-defaults.mjs";
 import {
@@ -157,6 +160,73 @@ test("schema 1.1 hydrates without mutating the input", () => {
   assert.deepEqual(normalized.directing_plan.hero_beat_ids, ["beat_001"]);
   assert.deepEqual(Object.keys(normalized.beats[0].motion.phases), ["enter", "hold", "emphasis", "exit", "handoff"]);
   assert.equal(normalized.beats[0].scene.composition, undefined);
+});
+
+test("first-appearance audit derives paired frames without adding schema state", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 6;
+  raw.beats[0].end = 6;
+  raw.beats[0].duration = 6;
+  raw.beats[0].cards = [{
+    id: "key-concept",
+    type: "concept",
+    start: 2,
+    duration: 2,
+    lines: ["关键概念"],
+  }];
+  raw.beats[0].props = [{
+    id: "support-arrow",
+    type: "symbol",
+    start: 0.5,
+    duration: 1,
+    image_file: "assets/props/arrow.png",
+  }, {
+    id: "present-at-cut",
+    type: "symbol",
+    start: 0,
+    duration: 1,
+    image_file: "assets/props/present.png",
+  }];
+  raw.beats[0].effects = [{ id: "decorative-glow", start: 3, duration: 1 }];
+  const before = structuredClone(raw);
+
+  const audits = planFirstAppearanceAudit(hydrateStoryboard(raw));
+
+  assert.deepEqual(raw, before);
+  assert.equal(audits.length, 2);
+  assert.deepEqual(audits.map((audit) => audit.layer_kind), ["card", "prop"]);
+  assert.deepEqual(audits.map((audit) => audit.layer_id), ["key-concept", "support-arrow"]);
+  assert.deepEqual(audits[0], {
+    audit_id: "beat_001:card:key-concept",
+    beat_id: "beat_001",
+    layer_kind: "card",
+    layer_id: "key-concept",
+    layer_index: 0,
+    dom_id: "beat_001-key-concept",
+    local_start: 2,
+    absolute_start: 2,
+    pre_time: 1,
+    post_time: 2.5,
+    expected: { pre: "absent", post: "present" },
+    file_stem: "beat_001-card-1-key-concept",
+  });
+  assert.equal(audits[1].pre_time, 0);
+  assert.equal(audits[1].post_time, 1);
+  assert.equal("appearance_audit" in raw.beats[0], false);
+});
+
+test("first-appearance audit keeps short-lived post samples inside the layer window", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].cards = [{
+    id: "flash-card",
+    type: "concept",
+    start: 1,
+    duration: 0.2,
+    lines: ["短暂出现"],
+  }];
+  const [audit] = planFirstAppearanceAudit(hydrateStoryboard(raw));
+  assert.ok(audit.post_time > audit.absolute_start);
+  assert.ok(audit.post_time < 1.2);
 });
 
 test("energy_band seeds motion defaults and author motion wins", () => {
@@ -306,6 +376,17 @@ test("collection cards auto-mark and widen instead of clipping single-line copy"
   assert.match(contrastHtml, /data-card-density="compact"/);
   assert.match(contrastHtml, /right:calc\(var\(--bd-safe-x\) \+ 84px\)/);
   assert.match(contrastHtml, /data-card-line-index="1"/);
+  const bottomHtml = renderCardLayer({
+    id: "bottom-safe",
+    type: "concept",
+    lines: ["safe"],
+    anchor: "bottom",
+    start: 0,
+    duration: 2,
+  }, { beat_id: "beat_bottom", duration: 2 });
+  assert.match(bottomHtml, /right:calc\(var\(--bd-safe-x\) - 0px\)/);
+  assert.match(bottomHtml, /top:calc\(54% \+ 0px\)/);
+  assert.match(bottomHtml, /translate:0 -50%/);
   const principleHtml = renderCardLayer({
     id: "direction",
     type: "principle",
@@ -398,6 +479,9 @@ test("takeover centers and widens; relay stacks same-anchor cards", () => {
   assert.match(timeline, /takeover/);
   assert.match(timeline, /cardRelay/);
   assert.match(timeline, /prevEnd > layerStart/);
+  assert.match(timeline, /orbitCardIsVertical/);
+  assert.match(timeline, /orbitShiftY = orbitCardOnTop \? 320 : 0/);
+  assert.match(timeline, /x: layoutX, y: layoutY, scale: 1/);
 });
 
 test("scene entrance establishes its visual anchor on the exact first frame", () => {
@@ -1022,6 +1106,52 @@ test("visual presets are original, complete, and compile to CSS variables", () =
   assert.match(fontCss, /--bd-font-body: "SimHei", sans-serif/);
 });
 
+test("theme contract gives prompts and every component skin one semantic palette", () => {
+  const raw = sampleStoryboard();
+  raw.visual_system = {
+    theme_id: "cut-paper-narrative",
+    rationale: "验证主题契约不依赖组件局部色板。",
+  };
+  const storyboard = hydrateStoryboard(raw);
+  const contract = resolveThemeContract(storyboard.visual_system);
+  assert.equal(contract.contract_version, "1");
+  assert.deepEqual(contract.policy, {
+    accent_strategy: "single-primary",
+    accent_usage: "active-focus-and-key-relation-only",
+    semantic_exceptions: ["danger"],
+    natural_recognition_colors: "preserve",
+  });
+  assert.equal(contract.roles.background, "#EFE9DC");
+  assert.equal(contract.roles.surface, "#F8F3E8");
+  assert.equal(contract.roles.ink, "#16212E");
+  assert.equal(contract.roles.structure, "#1D2B3A");
+  assert.equal(contract.roles.accent, "#C4382B");
+  assert.equal(contract.roles.danger, "#B07A22");
+  assert.match(contract.roles.surface_muted, /^#[0-9A-F]{6}$/);
+  assert.match(contract.roles.border, /^#[0-9A-F]{6}$/);
+  assert.match(contract.roles.accent_soft, /^#[0-9A-F]{6}$/);
+
+  const variables = visualSystemToCssVariables(storyboard.visual_system);
+  assert.equal(variables["--bd-canvas"], contract.roles.background);
+  assert.equal(variables["--bd-accent-primary"], contract.roles.accent);
+  assert.equal(variables["--bd-semantic-danger"], contract.roles.danger);
+  assert.equal(variables["--bd-accent"], contract.roles.accent);
+
+  const prompt = compileThemePrompt(storyboard.visual_system);
+  assert.match(prompt, /主强调色 #C4382B/);
+  assert.match(prompt, /全片只使用一个主强调色/);
+  assert.match(prompt, /人物肤色与物体固有识别色可以保留/);
+
+  const css = renderHyperframesStyles({
+    canvas: storyboard.canvas,
+    background: contract.roles.background,
+    visualSystem: storyboard.visual_system,
+  });
+  assert.match(css, /--pc-primary: var\(--bd-accent-primary\)/);
+  assert.match(css, /--pc-card: var\(--bd-surface-role\)/);
+  assert.doesNotMatch(css, /--pc-primary:\s*#[0-9A-F]{6}/i);
+});
+
 test("style recommendation is topic-neutral and resolves theme packs", () => {
   const psychology = recommendStyle("焦虑时，大脑像关不掉的投影仪，把过去反复播放。");
   const technology = recommendStyle("AI 系统通过数据和算法提升团队流程效率，报告显示节省 32%。");
@@ -1055,6 +1185,7 @@ test("dual prompt compiler preserves theme while enforcing mode grammar", () => 
   const enclosed = hydrateStoryboard(raw);
   const enclosedPrompt = buildShotPrompt(enclosed.beats[0], enclosed);
   assert.match(enclosedPrompt, /风格：/);
+  assert.match(enclosedPrompt, /主题色契约：/);
   assert.match(enclosedPrompt, /身份只服从主体与场景明确点名的角色/);
   assert.doesNotMatch(enclosedPrompt, /甲角色|乙角色/);
   assert.match(enclosedPrompt, /纯白 #FFFFFF 背景/);

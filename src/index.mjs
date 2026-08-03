@@ -67,6 +67,10 @@ export {
 } from "./visual-system/presets.mjs";
 export { listThemePacks, themePack } from "./visual-system/theme-packs.mjs";
 export {
+  compileThemePrompt,
+  resolveThemeContract,
+} from "./visual-system/theme-contract.mjs";
+export {
   renderCssVariables,
   visualSystemToCssVariables,
 } from "./visual-system/style-bridge.mjs";

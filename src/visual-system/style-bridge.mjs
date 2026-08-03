@@ -1,4 +1,5 @@
 import { resolveVisualSystem } from "./presets.mjs";
+import { resolveThemeContract } from "./theme-contract.mjs";
 
 function safe(value) {
   return String(value ?? "").replace(/[;\n\r]/g, "");
@@ -8,21 +9,36 @@ export function visualSystemToCssVariables(storyboardOrSystem) {
   const system = storyboardOrSystem?.tokens
     ? storyboardOrSystem
     : resolveVisualSystem(storyboardOrSystem || {});
-  const { colors, typography, spacing, shape, texture, motion } = system.tokens;
+  const { typography, spacing, shape, texture, motion } = system.tokens;
+  const theme = resolveThemeContract(system);
+  const { roles } = theme;
   const scaleRatio = Number(typography.scale_ratio || 1.25);
   const displaySize = Number(typography.display_px || Math.round(typography.title_px * scaleRatio));
   const subheadingSize = Number(typography.subheading_px || Math.round(typography.body_px * scaleRatio));
   return {
-    "--bd-bg": colors.background,
-    "--bd-fg": colors.foreground,
-    "--bd-muted": colors.muted,
-    "--bd-surface": colors.surface,
-    "--bd-primary": colors.primary,
-    "--bd-accent": colors.accent,
+    "--bd-canvas": roles.background,
+    "--bd-surface-role": roles.surface,
+    "--bd-surface-muted": roles.surface_muted,
+    "--bd-ink": roles.ink,
+    "--bd-ink-muted": roles.ink_muted,
+    "--bd-border-role": roles.border,
+    "--bd-structure": roles.structure,
+    "--bd-accent-primary": roles.accent,
+    "--bd-accent-soft": roles.accent_soft,
+    "--bd-support": roles.support,
+    "--bd-semantic-danger": roles.danger,
+    // Compatibility aliases. Existing skins keep working while all colors now
+    // originate from the same semantic contract used by image prompts.
+    "--bd-bg": roles.background,
+    "--bd-fg": roles.ink,
+    "--bd-muted": roles.ink_muted,
+    "--bd-surface": roles.surface,
+    "--bd-primary": roles.structure,
+    "--bd-accent": roles.accent,
     // Optional second flat color. Literal hex (never color-mix) so skins can use it
     // inside filter functions such as drop-shadow(), where color-mix() is unsupported.
-    "--bd-secondary": colors.secondary || colors.warning,
-    "--bd-warning": colors.warning,
+    "--bd-secondary": roles.support,
+    "--bd-warning": roles.danger,
     "--bd-font-heading": typography.heading,
     "--bd-font-body": typography.body,
     "--bd-font-mono": typography.mono,

@@ -120,7 +120,7 @@ function defaultCardAnchor(card, _beat = {}) {
   return "right";
 }
 
-function cardStageStyle(anchor, x = 0, y = 0) {
+function cardStageStyle(anchor, x = 0, y = 0, takeover = false) {
   // Side rails align their outer edge to the canvas safe area. Centering a
   // variable-width card around a percentage anchor makes compact cards drift
   // inward and collide with the illustration they are meant to support.
@@ -129,6 +129,15 @@ function cardStageStyle(anchor, x = 0, y = 0) {
   }
   if (anchor === "left") {
     return `left:calc(var(--bd-safe-x) + 84px);top:calc(50% + ${cssLength(y)});translate:0 -50%;`;
+  }
+  if (anchor === "bottom") {
+    // Bottom callouts occupy the lower-right rail above the caption band. A
+    // takeover still owns the center because its scene is deliberately muted.
+    // Keeping this in the renderer avoids rewriting approved storyboards.
+    if (takeover) {
+      return `left:calc(50% + ${cssLength(x)});top:calc(54% + ${cssLength(y)});translate:-50% -50%;`;
+    }
+    return `right:calc(var(--bd-safe-x) - ${cssLength(x)});top:calc(54% + ${cssLength(y)});translate:0 -50%;`;
   }
   return anchorStyle(anchor, x, y);
 }
@@ -341,7 +350,7 @@ export function renderCardLayer(card, beat, stage = null, options = {}) {
     frameSrc ? "is-ceremonial" : "",
     `density-${density}`,
   ].filter(Boolean).join(" ");
-  return `        <div id="${escapeAttr(beat.beat_id)}-${escapeAttr(card.id)}" class="${classes}" data-component="${escapeAttr(card.type || "concept")}" data-card-variant="${escapeAttr(card.variant || "default")}" data-card-density="${density}" data-card-width="${Number(widthNumber)}" data-card-motif="${escapeAttr(paperMotif)}" data-layer-kind="card" data-card-anchor="${escapeAttr(anchor)}" data-card-occlusion="${escapeAttr(strategy)}"${markAttr}${relayAttr} data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(card.motion?.enter || "reveal")}" data-layer-enter-duration="${Number(card.motion?.enter_duration ?? 0.4)}" data-layer-enter-ease="${escapeAttr(card.motion?.enter_ease || "power3.out")}" data-layer-stagger="${Number(card.motion?.stagger ?? 0.08)}" data-layer-exit="${escapeAttr(card.motion?.exit || "fade")}" data-layer-exit-duration="${Number(card.motion?.exit_duration ?? 0.24)}" style="${cardStageStyle(anchor, x, y)}width:${width};">
+  return `        <div id="${escapeAttr(beat.beat_id)}-${escapeAttr(card.id)}" class="${classes}" data-component="${escapeAttr(card.type || "concept")}" data-card-variant="${escapeAttr(card.variant || "default")}" data-card-density="${density}" data-card-width="${Number(widthNumber)}" data-card-motif="${escapeAttr(paperMotif)}" data-layer-kind="card" data-card-anchor="${escapeAttr(anchor)}" data-card-occlusion="${escapeAttr(strategy)}"${markAttr}${relayAttr} data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(card.motion?.enter || "reveal")}" data-layer-enter-duration="${Number(card.motion?.enter_duration ?? 0.4)}" data-layer-enter-ease="${escapeAttr(card.motion?.enter_ease || "power3.out")}" data-layer-stagger="${Number(card.motion?.stagger ?? 0.08)}" data-layer-exit="${escapeAttr(card.motion?.exit || "fade")}" data-layer-exit-duration="${Number(card.motion?.exit_duration ?? 0.24)}" style="${cardStageStyle(anchor, x, y, takeover)}width:${width};">
           <i class="card-corner c1"></i><i class="card-corner c2"></i><i class="card-corner c3"></i><i class="card-corner c4"></i>
           ${frame}
           ${ornament}

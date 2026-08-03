@@ -5,11 +5,14 @@ import { pathToFileURL } from "node:url";
 import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
 import { anchorPoint } from "../src/core/html-utils.mjs";
 import { readJson as readStoryboardJson, requireApproval, workspacePaths } from "../src/core/storyboard-io.mjs";
+import { planFirstAppearanceAudit } from "../src/workflows/first-appearance-audit.mjs";
 
 const root = process.cwd();
 const beatsPath = path.join(root, "storyboard", "beats.json");
 const htmlPath = path.join(root, "index.html");
 const reportPath = path.join(root, "snapshots", "visual-collisions.json");
+const appearanceReportPath = path.join(root, "snapshots", "first-appearance-audit.json");
+let appearanceSnapshotDir = path.join(root, "snapshots", "first-appearance");
 const workspace = workspacePaths(root);
 
 const WARN_CARD_PRIMARY_RATIO = 0.08;
@@ -69,6 +72,10 @@ function roundBox(box) {
     width: round(box.width),
     height: round(box.height),
   };
+}
+
+function relativeArtifact(file) {
+  return path.relative(root, file).replace(/\\/g, "/");
 }
 
 function toBox(rect) {
@@ -213,6 +220,57 @@ async function collectBoxes(page, beatId) {
       effects,
     };
   }, beatId);
+}
+
+async function inspectLayerState(page, audit) {
+  return page.evaluate(({ beatId, domId, layerKind, layerIndex }) => {
+    const clip = document.getElementById(beatId);
+    let node = document.getElementById(domId);
+    if (!node && clip) {
+      node = clip.querySelectorAll(`[data-layer-kind="${layerKind}"]`)[layerIndex] || null;
+    }
+    if (!node) return { found: false, visible: false };
+    const style = getComputedStyle(node);
+    const rect = node.getBoundingClientRect();
+    const opacity = Number(style.opacity || 0);
+    return {
+      found: true,
+      visible: opacity > 0.01
+        && style.display !== "none"
+        && style.visibility !== "hidden"
+        && rect.width > 0
+        && rect.height > 0,
+      opacity,
+      display: style.display,
+      visibility: style.visibility,
+      box: {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+      },
+    };
+  }, {
+    beatId: audit.beat_id,
+    domId: audit.dom_id,
+    layerKind: audit.layer_kind,
+    layerIndex: audit.layer_index,
+  });
+}
+
+async function captureAppearanceState(page, audit, phase, time) {
+  await setTimelineTime(page, time);
+  const state = await inspectLayerState(page, audit);
+  const file = path.join(appearanceSnapshotDir, `${audit.file_stem}-${phase}.png`);
+  await page.screenshot({ path: file });
+  return {
+    time,
+    snapshot: relativeArtifact(file),
+    ...state,
+    box: roundBox(state.box),
+  };
 }
 
 function checkSample({ beat, time, boxes, canvas, assetQuality }) {
@@ -370,9 +428,11 @@ function checkSample({ beat, time, boxes, canvas, assetQuality }) {
 }
 
 const storyboard = hydrateStoryboard(readStoryboardJson(beatsPath));
-requireApproval(root, storyboard);
+const approvalStatus = requireApproval(root, storyboard);
+appearanceSnapshotDir = path.join(appearanceSnapshotDir, approvalStatus.currentHash.slice(0, 12));
 const beats = storyboard.beats || [];
 const canvas = storyboard.canvas || { width: 1440, height: 1080 };
+const appearancePlan = planFirstAppearanceAudit(storyboard);
 const assetManifest = readStoryboardJson(workspace.assetManifest);
 const assetQualityByPath = new Map(
   (assetManifest.assets || []).map((asset) => [asset.path, asset.quality || null]),
@@ -387,6 +447,7 @@ const { chromium } = await loadPlaywright();
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: canvas.width, height: canvas.height }, deviceScaleFactor: 1 });
 const issues = [];
+const appearanceAudits = [];
 
 try {
   await page.goto(pathToFileURL(htmlPath).href);
@@ -405,12 +466,59 @@ try {
       }));
     }
   }
+
+  fs.mkdirSync(appearanceSnapshotDir, { recursive: true });
+  for (const audit of appearancePlan) {
+    const pre = await captureAppearanceState(page, audit, "pre", audit.pre_time);
+    const post = await captureAppearanceState(page, audit, "post", audit.post_time);
+    const passed = pre.found && post.found && !pre.visible && post.visible;
+    appearanceAudits.push({ ...audit, status: passed ? "pass" : "fail", pre, post });
+
+    if (!pre.found || !post.found) {
+      issues.push(fail(`${audit.audit_id} appearance target is missing from rendered HTML`, {
+        code: "appearance_target_missing",
+        audit_id: audit.audit_id,
+        beat_id: audit.beat_id,
+        layer: `${audit.layer_kind}[${audit.layer_index}]`,
+      }));
+    } else {
+      if (pre.visible) {
+        issues.push(fail(`${audit.audit_id} is visible before its authored start`, {
+          code: "appearance_pre_visible",
+          audit_id: audit.audit_id,
+          beat_id: audit.beat_id,
+          time: pre.time,
+          snapshot: pre.snapshot,
+        }));
+      }
+      if (!post.visible) {
+        issues.push(fail(`${audit.audit_id} is not visible after its authored start`, {
+          code: "appearance_post_hidden",
+          audit_id: audit.audit_id,
+          beat_id: audit.beat_id,
+          time: post.time,
+          snapshot: post.snapshot,
+        }));
+      }
+    }
+  }
 } finally {
   await browser.close();
 }
 
 fs.mkdirSync(path.dirname(reportPath), { recursive: true });
-fs.writeFileSync(reportPath, JSON.stringify({ issues, warning_count: warningCount, failure_count: failureCount }, null, 2), "utf8");
+fs.writeFileSync(appearanceReportPath, JSON.stringify({
+  storyboard_sha256: approvalStatus.currentHash,
+  audits: appearanceAudits,
+  audit_count: appearanceAudits.length,
+  failure_count: appearanceAudits.filter((audit) => audit.status === "fail").length,
+}, null, 2), "utf8");
+fs.writeFileSync(reportPath, JSON.stringify({
+  issues,
+  warning_count: warningCount,
+  failure_count: failureCount,
+  first_appearance_audit: relativeArtifact(appearanceReportPath),
+}, null, 2), "utf8");
 
 if (failureCount) {
   console.error(`FAIL visual validation found ${failureCount} failure(s), ${warningCount} warning(s). Report: ${path.relative(root, reportPath)}`);
@@ -418,4 +526,4 @@ if (failureCount) {
 }
 
 const suffix = warningCount ? `, ${warningCount} warning(s)` : "";
-console.log(`OK visual collision checks for ${beats.length} beats${suffix}. Report: ${path.relative(root, reportPath)}`);
+console.log(`OK visual collision checks for ${beats.length} beats${suffix}; ${appearanceAudits.length} first-appearance pair(s). Reports: ${relativeArtifact(reportPath)}, ${relativeArtifact(appearanceReportPath)}`);

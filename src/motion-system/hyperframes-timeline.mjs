@@ -218,17 +218,28 @@ export function renderHyperframesTimeline() {
               tl.to(img, { opacity: 0.48, scale: 0.94, duration: 0.28, ease: "power2.out", overwrite: "auto" }, handoffStart);
               tl.to(img, { opacity: 1, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             } else if (strategy === "orbit" || strategy === "callout") {
-              // Rail cards temporarily borrow side-stage space; keep the resting
-              // layout centered before/after the card and clear a readable gutter.
+              // Rail cards temporarily borrow stage space; keep the resting
+              // layout centered before/after the card and clear a readable gutter
+              // on the same axis as the authored rail.
               // Card width is compiled server-side, so no render-time DOM measuring
               // is needed and wide cards can yield more stage space safely.
               var orbitCardOnLeft = anchor.indexOf("left") >= 0;
+              var orbitCardOnTop = anchor.indexOf("top") >= 0;
+              var orbitCardIsVertical = orbitCardOnTop;
               var orbitCardWidth = parseFloat(layer.dataset.cardWidth || "480");
               var orbitMagnitude = orbitCardWidth >= 560 ? 270 : orbitCardWidth >= 460 ? 250 : 225;
-              var orbitSceneScale = orbitCardWidth >= 560 ? 0.8 : 0.84;
+              var orbitSceneScale = orbitCardIsVertical ? 0.6 : orbitCardWidth >= 560 ? 0.8 : 0.84;
               var orbitShiftX = orbitCardOnLeft ? orbitMagnitude : -orbitMagnitude;
-              tl.to(img, { x: layoutX + orbitShiftX, scale: orbitSceneScale, duration: 0.32, ease: "power2.out", overwrite: "auto" }, handoffStart);
-              tl.to(img, { x: layoutX, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              var orbitShiftY = orbitCardOnTop ? 320 : 0;
+              tl.to(img, {
+                x: layoutX + (orbitCardIsVertical ? 0 : orbitShiftX),
+                y: layoutY + orbitShiftY,
+                scale: orbitSceneScale,
+                duration: 0.32,
+                ease: "power2.out",
+                overwrite: "auto"
+              }, handoffStart);
+              tl.to(img, { x: layoutX, y: layoutY, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             } else if (strategy === "shift_scene" || strategy === "split_stage") {
               var cardOnLeft = anchor.indexOf("left") >= 0;
               // Bring rail cards and their scene into one visual group. Split-stage

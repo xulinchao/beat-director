@@ -981,22 +981,21 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
       .card-corner.c2 { top: 11px; right: 11px; border-top: 1px solid; border-right: 1px solid; }
       .card-corner.c3 { bottom: 11px; left: 11px; border-bottom: 1px solid; border-left: 1px solid; }
       .card-corner.c4 { right: 11px; bottom: 11px; border-right: 1px solid; border-bottom: 1px solid; }
-      /* The project card system is a direct video-scale port of the supplied
-         "剪纸卡片体系.html". These local tokens and structures intentionally
-         override the older universal title-chip / underline treatment. */
+      /* Cut-label keeps its authored structures, but its color roles must come
+         from the same theme contract as image prompts and other skins. */
       #root[data-overlay-family="cut-label"] .text-card {
-        --pc-primary: #B83A2E;
-        --pc-primary-foreground: #F7F1E1;
-        --pc-background: #EFE6D1;
-        --pc-foreground: #2B2620;
-        --pc-card: #F7F1E1;
-        --pc-muted: #E0D5BC;
-        --pc-muted-foreground: #6B6358;
-        --pc-border: #C9BC9E;
-        --pc-deep: #1B3A5C;
-        --pc-deep-foreground: #F7F1E1;
-        --pc-gold: #A67C2E;
-        --pc-ink-soft: #4A4239;
+        --pc-primary: var(--bd-accent-primary);
+        --pc-primary-foreground: var(--bd-surface-role);
+        --pc-background: var(--bd-canvas);
+        --pc-foreground: var(--bd-ink);
+        --pc-card: var(--bd-surface-role);
+        --pc-muted: var(--bd-surface-muted);
+        --pc-muted-foreground: var(--bd-ink-muted);
+        --pc-border: var(--bd-border-role);
+        --pc-deep: var(--bd-structure);
+        --pc-deep-foreground: var(--bd-surface-role);
+        --pc-gold: var(--bd-support);
+        --pc-ink-soft: var(--bd-ink-muted);
         min-height: 0;
         padding: 0 !important;
         overflow: hidden;

@@ -19,8 +19,10 @@
 | [scene-layers.md](./scene-layers.md) | enclosed 场景层模型、支持层选择与遮挡策略 |
 | [cards.md](./cards.md) | 卡片类型、文案、遮挡、动效表与验收清单 |
 | [visual-modes.md](./visual-modes.md) | `full-image` 与 `enclosed` 模式选择与资产管线 |
+| [theme-contract.md](./theme-contract.md) | 图片、背景、卡片、文字与道具共享的主题色彩职责 |
 | [box-recipes.md](./box-recipes.md) | BOX 分阶段包装 recipe 目录（如 `slam-stack`） |
 | [recipe-intake.md](./recipe-intake.md) | 从 Shotcraft Gallery 纳入新 recipe 的反漂移协议 |
+| [external-knowledge-intake.md](./external-knowledge-intake.md) | 外部案例、验证器、可选工作流与极少数 Core 纳入的总门禁 |
 | [codex-imagegen-integration.md](./codex-imagegen-integration.md) | Codex `image-gen` 作为 full-image 资产后端的工作流 |
 | [advanced-rhythm.md](./advanced-rhythm.md) | 高级节奏法则：预期、时间预算与叙事经济 |
 
