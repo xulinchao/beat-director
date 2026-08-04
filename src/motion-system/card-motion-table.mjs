@@ -2,6 +2,7 @@ import { ENERGY_BANDS } from "../core/storyboard-contract.mjs";
 import { resolveNumberRecipe } from "./number-recipes.mjs";
 import { listSequenceEnterSpan } from "./list-recipes.mjs";
 import { contrastSequenceEnterSpan } from "./contrast-recipes.mjs";
+import { semanticRecipeEnterSpan } from "./semantic-recipes.mjs";
 
 /**
  * card_type x energy -> card entrance choreography defaults.
@@ -81,6 +82,8 @@ export function cardEnterSpan(card, band = "medium") {
   if (numberPlan) {
     return Number((0.18 + numberPlan.timing.count_duration + numberPlan.timing.settle_duration).toFixed(3));
   }
+  const semanticSpan = semanticRecipeEnterSpan(card, { energy_band: band });
+  if (semanticSpan != null) return semanticSpan;
   const listSpan = listSequenceEnterSpan(card, band);
   if (listSpan != null) return listSpan;
   const contrastSpan = contrastSequenceEnterSpan(card, band);

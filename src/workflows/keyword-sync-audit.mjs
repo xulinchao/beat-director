@@ -2,6 +2,7 @@ import { planAttentionRelay } from "../motion-system/attention-relay.mjs";
 import { resolveContrastRecipe } from "../motion-system/contrast-recipes.mjs";
 import { resolveListRecipe } from "../motion-system/list-recipes.mjs";
 import { resolveNumberRecipe } from "../motion-system/number-recipes.mjs";
+import { semanticRecipeSchedule } from "../motion-system/semantic-recipes.mjs";
 
 const PRE_ROLL_SECONDS = 0.75;
 const POST_ROLL_SECONDS = 0.5;
@@ -142,6 +143,26 @@ export function planKeywordSyncAudit(storyboard) {
       const numberPlan = resolveNumberRecipe(card, beat.director || {});
       const listPlan = resolveListRecipe(card, beat.director || {});
       const contrastPlan = resolveContrastRecipe(card, beat.director || {});
+      const semanticPlan = semanticRecipeSchedule(card, beat.director || {}, beat);
+
+      if (semanticPlan) {
+        if (semanticPlan.title) add(beat, card, {
+          target_kind: semanticPlan.recipe_id === "converge-center" ? "conclusion" : "title",
+          selector: ".bd-semantic-title, .bd-semantic-center, .bd-hierarchy-root",
+          text: semanticPlan.title,
+          local_start: semanticPlan.title_start,
+        });
+        semanticPlan.items.forEach((text, index) => {
+          add(beat, card, {
+            target_kind: `semantic-${semanticPlan.recipe_id}`,
+            target_index: index,
+            selector: `[data-semantic-item="${index}"]`,
+            text,
+            local_start: semanticPlan.item_starts[index],
+          });
+        });
+        continue;
+      }
 
       if (numberPlan) {
         const budget = window?.mode === "primary-motion"

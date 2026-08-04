@@ -455,6 +455,7 @@ async function inspectBeatTextLayout(page, beatId) {
 }
 
 function appendTextLayoutIssues(layouts, beatId, time, canvas) {
+  const issues = [];
   for (const layout of layouts) {
     if (!layout?.found || !layout.visible || !layout.text) continue;
     const box = layout.box;
@@ -471,10 +472,11 @@ function appendTextLayoutIssues(layouts, beatId, time, canvas) {
       font_size: round(layout.font_size),
     };
     const addOnce = (code, factory) => {
-      const key = `${code}|${beatId}|${layout.node_label}`;
+      const cardId = String(layout.node_label || "").split(/:text:|\s+\[/)[0];
+      const key = `${code}|${beatId}|${cardId}|${layout.text}`;
       if (textIssueKeys.has(key)) return;
       textIssueKeys.add(key);
-      factory(detail);
+      issues.push(factory(detail));
     };
     if (layout.scroll_width > layout.client_width + 1 || layout.scroll_height > layout.client_height + 1) {
       addOnce("text_overflow", (item) => fail(`${beatId} text overflows its DOM box`, { code: "text_overflow", ...item }));
@@ -489,6 +491,7 @@ function appendTextLayoutIssues(layouts, beatId, time, canvas) {
       addOnce("text_too_small", (item) => warn(`${beatId} main text is smaller than 18px`, { code: "text_too_small", ...item }));
     }
   }
+  return issues;
 }
 
 function checkSample({ beat, time, boxes, canvas, assetQuality }) {
@@ -756,7 +759,7 @@ try {
     if (cachedBeatIds.has(snapshot.beat_id)) continue;
     const captured = await captureSceneRestFrame(page, snapshot);
     sceneRestAudits.push(captured);
-    appendTextLayoutIssues(await inspectBeatTextLayout(page, snapshot.beat_id), snapshot.beat_id, snapshot.time, canvas);
+    issues.push(...appendTextLayoutIssues(await inspectBeatTextLayout(page, snapshot.beat_id), snapshot.beat_id, snapshot.time, canvas));
     if (!captured.found) {
       issues.push(fail(`${snapshot.beat_id} stable-frame target is missing from rendered HTML`, {
         code: "scene_rest_target_missing",
@@ -810,7 +813,7 @@ try {
       : post.text.includes(expectedText);
     const passed = pre.found && post.found && prePassed && post.visible && textPassed;
     keywordAudits.push({ ...audit, status: passed ? "pass" : "fail", pre, post });
-    appendTextLayoutIssues([post], audit.beat_id, audit.post_time, canvas);
+    issues.push(...appendTextLayoutIssues([post], audit.beat_id, audit.post_time, canvas));
 
     if (!pre.found || !post.found) {
       issues.push(fail(`${audit.audit_id} keyword target is missing from rendered HTML`, {

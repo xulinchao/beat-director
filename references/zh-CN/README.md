@@ -24,6 +24,7 @@
 | [number-recipes.md](./number-recipes.md) | 数值增长、单位错时、百分比进度与后续数字 Recipe 边界 |
 | [list-recipes.md](./list-recipes.md) | 集合列表与逐步列表的选择、逐项强调和弱化规则 |
 | [contrast-recipes.md](./contrast-recipes.md) | A/B 顺序接棒、左右或上下分区与结论落定规则 |
+| [semantic-recipes.md](./semantic-recipes.md) | 流程、因果、聚合、分散、筛选、层级、转折、金句与问题 Recipe |
 | [visual-audit.md](./visual-audit.md) | 稳定帧、关键词/转场前后帧、独立审核包与增量缓存 |
 | [box-recipes.md](./box-recipes.md) | BOX 分阶段包装 recipe 目录（如 `slam-stack`） |
 | [recipe-intake.md](./recipe-intake.md) | 从 Shotcraft Gallery 纳入新 recipe 的反漂移协议 |

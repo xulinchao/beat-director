@@ -21,6 +21,7 @@ import { analyzeAttentionRelay } from "../motion-system/attention-relay.mjs";
 import { getNumberRecipe, resolveNumberRecipe } from "../motion-system/number-recipes.mjs";
 import { getListRecipe, resolveListRecipe } from "../motion-system/list-recipes.mjs";
 import { resolveContrastRecipe } from "../motion-system/contrast-recipes.mjs";
+import { getSemanticRecipe, resolveSemanticRecipe, semanticRecipeIntent } from "../motion-system/semantic-recipes.mjs";
 
 function dominantRatio(values) {
   if (!values.length) return 0;
@@ -358,6 +359,16 @@ export function analyzeStoryboardQuality(storyboard) {
     const band = resolveEnergyBand(beat.director || {});
     const timing = CARD_BAND_TIMING[band];
     for (const card of cards) {
+      const semanticIntent = semanticRecipeIntent(card, beat.director || {});
+      if (semanticIntent && !resolveSemanticRecipe(card, beat.director || {})) {
+        const recipe = getSemanticRecipe(semanticIntent);
+        add(
+          "semantic_recipe_structure_invalid",
+          `${beat.beat_id}/${card.id}: ${semanticIntent} 需要 ${recipe.min_items}–${recipe.max_items} 个非空 lines${recipe.requires_title ? "和非空 title" : ""}，并使用允许的卡片类型（${recipe.card_types.join("|")}）。请修正文案结构或移除该 variant。`,
+          "error",
+          beat.beat_id,
+        );
+      }
       const numberVariant = getNumberRecipe("number-reveal").variants.includes(String(card.variant || "").toLowerCase());
       if (numberVariant && !resolveNumberRecipe(card, beat.director || {})) {
         add(

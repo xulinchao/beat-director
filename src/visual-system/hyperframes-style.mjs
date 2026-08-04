@@ -734,6 +734,185 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         color: var(--bd-accent-primary);
         text-align: center;
       }
+      .text-card.is-semantic-recipe {
+        min-height: 230px;
+      }
+      .text-card.is-semantic-recipe .card-bar { display: none; }
+      .bd-semantic-shell {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        min-height: 170px;
+        flex-direction: column;
+        justify-content: center;
+        gap: 14px;
+      }
+      .bd-semantic-item {
+        position: relative;
+        display: flex;
+        min-height: 46px;
+        align-items: center;
+        justify-content: center;
+        padding: 9px 14px;
+        border: 1px solid var(--bd-border-role);
+        border-radius: calc(var(--bd-radius) * .72);
+        background: var(--bd-surface-muted);
+        color: var(--bd-ink);
+        font-size: calc(var(--bd-body-size) * .9);
+        text-align: center;
+        transform-origin: center;
+      }
+      .bd-semantic-title,
+      .bd-semantic-center,
+      .bd-hierarchy-root {
+        width: fit-content;
+        margin: 0 auto;
+        color: var(--bd-accent-primary);
+      }
+      .bd-semantic-connector {
+        position: relative;
+        display: block;
+        flex: 0 0 auto;
+        background: var(--bd-border-role);
+        transform-origin: left center;
+      }
+      .bd-semantic-connector.is-path,
+      .bd-semantic-connector.is-trigger {
+        width: 28px;
+        height: 2px;
+      }
+      .bd-semantic-connector.is-path::after,
+      .bd-semantic-connector.is-trigger::after {
+        position: absolute;
+        top: -4px;
+        right: -1px;
+        width: 8px;
+        height: 8px;
+        border-top: 2px solid var(--bd-accent-primary);
+        border-right: 2px solid var(--bd-accent-primary);
+        content: "";
+        transform: rotate(45deg);
+      }
+      .bd-process-track,
+      .bd-causal-grid,
+      .bd-turn-stage {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+      }
+      .bd-process-node { flex: 1 1 0; min-width: 0; }
+      .bd-cause-node,
+      .bd-result-stack { flex: 1 1 0; }
+      .bd-result-stack { display: grid; gap: 8px; }
+      .bd-source-cloud,
+      .bd-branch-grid,
+      .bd-hierarchy-children,
+      .bd-filter-inputs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .bd-filter-inputs { grid-template-columns: 1fr; }
+      .bd-converge-center .is-converge,
+      .bd-diverge-branches .is-diverge,
+      .bd-hierarchy-expand .is-hierarchy {
+        width: 2px;
+        height: 20px;
+        margin: 0 auto;
+        transform-origin: center top;
+      }
+      .bd-converge-center .bd-semantic-center,
+      .bd-filter-output {
+        border-color: var(--bd-accent-primary);
+        background: var(--bd-accent-soft);
+        color: var(--bd-accent-primary);
+      }
+      .bd-filter-pass {
+        display: grid;
+        grid-template-columns: 1fr 54px 1fr;
+        align-items: center;
+      }
+      .bd-filter-pass .bd-semantic-title { grid-column: 1 / -1; }
+      .bd-filter-gate {
+        position: relative;
+        width: 46px;
+        height: 70px;
+        margin: 0 auto;
+        overflow: hidden;
+      }
+      .bd-filter-gate::before,
+      .bd-filter-gate::after {
+        position: absolute;
+        top: 0;
+        width: 34px;
+        height: 54px;
+        border-bottom: 3px solid var(--bd-accent-primary);
+        content: "";
+      }
+      .bd-filter-gate::before { left: -8px; border-right: 3px solid var(--bd-accent-primary); transform: skewY(40deg); }
+      .bd-filter-gate::after { right: -8px; border-left: 3px solid var(--bd-accent-primary); transform: skewY(-40deg); }
+      .bd-filter-output { align-self: center; }
+      .bd-hierarchy-child::before {
+        width: 7px;
+        height: 7px;
+        margin-right: 8px;
+        border-radius: 50%;
+        background: var(--bd-accent-primary);
+        content: "";
+      }
+      .bd-turn-stage { min-height: 118px; }
+      .bd-turn-before,
+      .bd-turn-after { flex: 1 1 0; }
+      .bd-turn-hinge {
+        display: grid;
+        width: 42px;
+        height: 42px;
+        flex: 0 0 42px;
+        place-items: center;
+        border: 1px solid var(--bd-border-role);
+        border-radius: 50%;
+        color: var(--bd-accent-primary);
+        font-style: normal;
+        font-size: 24px;
+      }
+      .bd-quote-emphasis,
+      .bd-question-hold { text-align: center; }
+      .bd-quote-segments { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+      .bd-quote-segment {
+        border: 0;
+        background: transparent;
+        font-family: var(--bd-font-heading);
+        font-size: var(--bd-subheading-size);
+        font-weight: 750;
+      }
+      .bd-quote-emphasis-line {
+        display: block;
+        width: 54%;
+        height: 4px;
+        margin: 4px auto 0;
+        background: var(--bd-accent-primary);
+        transform-origin: center;
+      }
+      .bd-question-aperture {
+        position: absolute;
+        inset: 50% auto auto 50%;
+        width: 132px;
+        height: 132px;
+        border: 2px solid var(--bd-accent-primary);
+        border-radius: 50%;
+        opacity: .24;
+        transform: translate(-50%, -50%);
+      }
+      .bd-question-line {
+        z-index: 1;
+        border: 0;
+        background: transparent;
+        color: var(--bd-ink);
+        font-family: var(--bd-font-heading);
+        font-size: var(--bd-subheading-size);
+        font-weight: 760;
+      }
       .text-card.closing {
         min-height: 148px;
         text-align: center;
@@ -1951,6 +2130,46 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         font-size: 72px;
         font-weight: 800;
         line-height: 1.24;
+      }
+
+      /* Semantic recipes own their structure across every component skin. */
+      #root .text-card.is-semantic-recipe {
+        display: block;
+        min-height: 230px;
+        padding: 30px 32px !important;
+        overflow: hidden;
+        border: 1px solid var(--bd-border-role) !important;
+        background: var(--bd-surface) !important;
+        color: var(--bd-ink);
+        text-align: left;
+      }
+      #root .text-card.is-semantic-recipe .card-title {
+        position: relative;
+        inset: auto;
+        display: block;
+        width: fit-content;
+        margin: 0 auto;
+        padding: 4px 10px;
+        border: 0;
+        background: var(--bd-accent-soft);
+        color: var(--bd-accent-primary);
+        clip-path: none;
+        font: 700 var(--bd-label-size)/1.2 var(--bd-font-body);
+        letter-spacing: 0;
+        text-align: center;
+        writing-mode: horizontal-tb;
+      }
+      #root .text-card.is-semantic-recipe .card-line,
+      #root .text-card.is-semantic-recipe .card-line + .card-line {
+        min-width: 0;
+        margin: 0;
+        color: var(--bd-ink);
+        font: 650 calc(var(--bd-body-size) * .9)/1.2 var(--bd-font-heading);
+        white-space: nowrap;
+      }
+      #root .text-card.is-semantic-recipe .bd-semantic-item {
+        display: flex;
+        overflow: hidden;
       }
 
       .effect-layer.glow {

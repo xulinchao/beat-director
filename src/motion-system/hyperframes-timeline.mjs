@@ -341,6 +341,7 @@ export function renderHyperframesTimeline() {
             var numberRecipe = layer.dataset.numberRecipe || "";
             var listRecipe = layer.dataset.listRecipe || "";
             var contrastRecipe = layer.dataset.contrastRecipe || "";
+            var semanticRecipe = layer.dataset.semanticRecipe || "";
 
             if (numberRecipe === "number-reveal") {
               structuralLinesOwnEnter = true;
@@ -539,6 +540,106 @@ export function renderHyperframesTimeline() {
                   duration: contrastConclusionEnter,
                   ease: "power3.out"
                 }, conclusionAt);
+              }
+            }
+
+            if (semanticRecipe && lines.length) {
+              structuralLinesOwnEnter = true;
+              structuralTitleOwnEnter = true;
+              var semanticItems = layer.querySelectorAll("[data-semantic-item]");
+              var semanticConnectors = layer.querySelectorAll("[data-semantic-connector]");
+              var semanticTitle = layer.querySelector(".bd-semantic-title, .bd-semantic-center, .bd-hierarchy-root");
+              var semanticItemEnter = Math.max(0.12, Number(layer.dataset.semanticItemEnter || "0.3"));
+              var authoredSemanticGap = Math.max(semanticItemEnter, Number(layer.dataset.semanticItemGap || "0.5"));
+              var semanticConnectorEnter = Math.max(0.1, Number(layer.dataset.semanticConnectorEnter || "0.24"));
+              var semanticSettle = Math.max(0.1, Number(layer.dataset.semanticSettle || "0.26"));
+              var semanticLead = 0.16;
+              var semanticBudget = attentionWindow && attentionWindow.mode === "primary-motion"
+                ? Math.max(semanticItemEnter, Number(attentionWindow.end) - Number(attentionWindow.start) - semanticLead)
+                : semanticItemEnter + authoredSemanticGap * Math.max(0, semanticItems.length - 1) + semanticConnectorEnter;
+              var semanticGap = semanticItems.length > 1
+                ? Math.min(authoredSemanticGap, Math.max(semanticItemEnter, (semanticBudget - semanticItemEnter) / (semanticItems.length - 1)))
+                : authoredSemanticGap;
+              var semanticStart = layerStart + semanticLead;
+              var authoredSemanticStarts = String(layer.dataset.semanticItemStarts || "")
+                .split(",")
+                .map(function(value) { return Number(value); });
+              var authoredSemanticTitleStart = Number(layer.dataset.semanticTitleStart);
+              var semanticItemAt = function(index, fallback) {
+                return Number.isFinite(authoredSemanticStarts[index])
+                  ? beatStart + authoredSemanticStarts[index]
+                  : fallback;
+              };
+              var semanticTitleAt = Number.isFinite(authoredSemanticTitleStart)
+                ? beatStart + authoredSemanticTitleStart
+                : semanticStart;
+              tl.set(semanticItems, { opacity: 0, y: 16, scale: 0.98 }, layerStart);
+              if (semanticConnectors.length) tl.set(semanticConnectors, { opacity: 0, scaleX: 0, scaleY: 0 }, layerStart);
+              if (semanticTitle) tl.set(semanticTitle, { opacity: 0, y: 12, scale: 0.98 }, layerStart);
+
+              if (semanticRecipe === "converge-center") {
+                tl.set(semanticItems, {
+                  opacity: 0,
+                  x: function(index) { return index % 2 === 0 ? -28 : 28; },
+                  y: function(index) { return index < 2 ? -12 : 12; },
+                  scale: 0.96
+                }, layerStart);
+                semanticItems.forEach(function(item, itemIndex) {
+                  var itemAt = semanticItemAt(itemIndex, semanticStart + itemIndex * semanticGap);
+                  tl.to(item, { opacity: 1, x: 0, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, itemAt);
+                });
+                if (semanticConnectors[0]) tl.to(semanticConnectors[0], { opacity: 1, scaleX: 1, scaleY: 1, duration: semanticConnectorEnter, ease: "power2.out" }, Math.max(layerStart, semanticTitleAt - semanticConnectorEnter));
+                if (semanticTitle) tl.to(semanticTitle, { opacity: 1, y: 0, scale: 1, duration: semanticSettle, ease: "power3.out" }, semanticTitleAt);
+              } else if (semanticRecipe === "diverge-branches" || semanticRecipe === "hierarchy-expand") {
+                if (semanticTitle) tl.to(semanticTitle, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticTitleAt);
+                var firstBranchAt = semanticItemAt(0, semanticStart + semanticItemEnter + semanticConnectorEnter);
+                if (semanticConnectors[0]) tl.to(semanticConnectors[0], { opacity: 1, scaleX: 1, scaleY: 1, duration: semanticConnectorEnter, ease: "power2.out" }, Math.max(semanticTitleAt, firstBranchAt - semanticConnectorEnter));
+                semanticItems.forEach(function(item, itemIndex) {
+                  tl.to(item, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticItemAt(itemIndex, semanticStart + semanticItemEnter + semanticConnectorEnter + itemIndex * semanticGap));
+                });
+              } else if (semanticRecipe === "filter-pass") {
+                var filterInputs = layer.querySelectorAll(".bd-filter-input");
+                var filterOutput = layer.querySelector(".bd-filter-output");
+                if (semanticTitle) tl.to(semanticTitle, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticTitleAt);
+                filterInputs.forEach(function(item, itemIndex) {
+                  tl.to(item, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticItemAt(itemIndex, semanticStart + itemIndex * semanticGap));
+                });
+                var outputAt = semanticItemAt(semanticItems.length - 1, semanticStart + Math.max(0, filterInputs.length - 1) * semanticGap + semanticItemEnter + semanticConnectorEnter);
+                var gateAt = Math.max(layerStart, outputAt - semanticConnectorEnter);
+                if (semanticConnectors[0]) tl.to(semanticConnectors[0], { opacity: 1, scaleX: 1, scaleY: 1, duration: semanticConnectorEnter, ease: "power2.out" }, gateAt);
+                if (filterInputs.length > 1) tl.to(Array.from(filterInputs).slice(0, -1), { opacity: 0.28, scale: 0.96, duration: semanticSettle, ease: "power2.out", stagger: 0 }, gateAt + semanticConnectorEnter * 0.7);
+                if (filterOutput) tl.to(filterOutput, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, outputAt);
+              } else if (semanticRecipe === "turn-reframe") {
+                var turnBefore = layer.querySelector(".bd-turn-before");
+                var turnAfter = layer.querySelector(".bd-turn-after");
+                var turnHinge = layer.querySelector(".bd-turn-hinge");
+                var beforeAt = semanticItemAt(0, semanticStart);
+                var afterAt = semanticItemAt(1, semanticStart + semanticItemEnter + semanticSettle + semanticConnectorEnter);
+                var hingeAt = Math.max(layerStart, afterAt - semanticConnectorEnter);
+                if (semanticTitle) tl.to(semanticTitle, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticTitleAt);
+                if (turnBefore) tl.to(turnBefore, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, beforeAt);
+                if (turnHinge) tl.to(turnHinge, { opacity: 1, scaleX: 1, scaleY: 1, rotation: 180, duration: semanticConnectorEnter, ease: "power2.inOut" }, hingeAt);
+                if (turnBefore) tl.to(turnBefore, { opacity: 0.42, x: -10, scale: 0.97, duration: semanticSettle, ease: "power2.out" }, hingeAt);
+                if (turnAfter) tl.to(turnAfter, { opacity: 1, x: 0, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, afterAt);
+              } else if (semanticRecipe === "question-hold") {
+                var firstQuestionAt = semanticItemAt(0, semanticStart + semanticConnectorEnter);
+                if (semanticConnectors[0]) tl.to(semanticConnectors[0], { opacity: 0.24, scaleX: 1, scaleY: 1, duration: semanticConnectorEnter, ease: "power2.out" }, Math.max(layerStart, firstQuestionAt - semanticConnectorEnter));
+                if (semanticTitle) tl.to(semanticTitle, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticTitleAt);
+                semanticItems.forEach(function(item, itemIndex) {
+                  tl.to(item, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticItemAt(itemIndex, semanticStart + semanticConnectorEnter + itemIndex * semanticGap));
+                });
+              } else {
+                if (semanticTitle) tl.to(semanticTitle, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticTitleAt);
+                semanticItems.forEach(function(item, itemIndex) {
+                  var itemAt = semanticItemAt(itemIndex, semanticStart + itemIndex * semanticGap);
+                  if (itemIndex > 0 && semanticRecipe !== "quote-emphasis") {
+                    tl.to(semanticItems[itemIndex - 1], { opacity: 0.5, scale: 0.98, duration: semanticSettle, ease: "power2.out" }, itemAt);
+                  }
+                  tl.to(item, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, itemAt);
+                  if (semanticConnectors[itemIndex]) {
+                    tl.to(semanticConnectors[itemIndex], { opacity: 1, scaleX: 1, scaleY: 1, duration: semanticConnectorEnter, ease: "power2.out" }, itemAt + semanticItemEnter * 0.65);
+                  }
+                });
               }
             }
 

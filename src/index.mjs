@@ -127,6 +127,17 @@ export {
   resolveContrastRecipe,
 } from "./motion-system/contrast-recipes.mjs";
 export {
+  SEMANTIC_RECIPES,
+  getSemanticRecipe,
+  isExplicitSemanticVariant,
+  listSemanticRecipeIds,
+  resolveSemanticRecipe,
+  semanticRecipeEnterSpan,
+  semanticRecipeIntent,
+  semanticRecipeSchedule,
+  semanticRecipeTiming,
+} from "./motion-system/semantic-recipes.mjs";
+export {
   ENERGY_BAND_MOTION,
   motionDefaultsFromEnergy,
 } from "./motion-system/energy-defaults.mjs";

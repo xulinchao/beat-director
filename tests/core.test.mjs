@@ -76,6 +76,13 @@ import {
   resolveContrastRecipe,
 } from "../src/motion-system/contrast-recipes.mjs";
 import {
+  getSemanticRecipe,
+  listSemanticRecipeIds,
+  resolveSemanticRecipe,
+  semanticRecipeEnterSpan,
+  semanticRecipeSchedule,
+} from "../src/motion-system/semantic-recipes.mjs";
+import {
   fitCardWidth,
   shouldMarkCardLines,
   renderCardLayer,
@@ -1683,6 +1690,85 @@ test("incomplete contrast card is a blocking quality issue", () => {
   const quality = analyzeStoryboardQuality(hydrateStoryboard(raw));
   assert.equal(quality.blocking, true);
   assert.ok(quality.issues.some((issue) => issue.code === "contrast_recipe_sides_invalid"));
+});
+
+test("semantic recipe suite registers and renders nine deterministic relation grammars", () => {
+  assert.deepEqual(listSemanticRecipeIds(), [
+    "process-flow", "cause-effect", "converge-center", "diverge-branches", "filter-pass",
+    "hierarchy-expand", "turn-reframe", "quote-emphasis", "question-hold",
+  ]);
+  const cards = [
+    { id: "process", type: "list", variant: "process-flow", title: "流程", lines: ["收集", "筛选", "执行"] },
+    { id: "cause", type: "concept", variant: "cause-effect", title: "因果", lines: ["持续打断", "注意力下降"] },
+    { id: "converge", type: "concept", variant: "converge-center", title: "共同结论", lines: ["数据", "经验", "反馈"] },
+    { id: "diverge", type: "concept", variant: "diverge-branches", title: "时间", lines: ["会议", "消息", "返工"] },
+    { id: "filter", type: "list", variant: "filter-pass", title: "筛选", lines: ["想法 A", "想法 B", "保留 B"] },
+    { id: "hierarchy", type: "list", variant: "hierarchy-expand", title: "系统", lines: ["策略", "流程", "动作"] },
+    { id: "turn", type: "principle", variant: "turn-reframe", title: "真正的转折", lines: ["忙就是高效", "留白才有创造"] },
+    { id: "quote", type: "quote", variant: "quote-emphasis", lines: ["稳定生产", "也要保护创造"] },
+    { id: "question", type: "question", title: "你把时间留给了什么？", lines: [] },
+  ].map((card) => ({ ...card, start: 0.2, duration: 4.5, motion: { enter: "reveal", exit: "fade" } }));
+
+  for (const card of cards) {
+    const plan = resolveSemanticRecipe(card, { energy_band: "medium" });
+    assert.ok(plan, card.id);
+    assert.ok(getSemanticRecipe(plan.recipe_id));
+    assert.ok(semanticRecipeEnterSpan(card, { energy_band: "medium" }) > 0.8);
+    const html = renderCardLayer(card, { beat_id: `beat_${card.id}`, duration: 5, director: { energy_band: "medium" } });
+    assert.match(html, new RegExp(`data-semantic-recipe="${plan.recipe_id}"`));
+    assert.match(html, /data-semantic-item-starts="[\d.,]+"/);
+    assert.match(html, /is-semantic-recipe/);
+    assert.match(html, /data-semantic-item="0"/);
+  }
+  assert.equal(resolveSemanticRecipe({ type: "list", lines: ["一", "二"] }, { visual_job: "process" }).recipe_id, "process-flow");
+  assert.equal(resolveSemanticRecipe({ type: "concept", lines: ["原因", "结果"] }, { visual_job: "cause_effect" }).recipe_id, "cause-effect");
+  assert.equal(resolveSemanticRecipe({ type: "question", title: "为什么？" }, {}).recipe_id, "question-hold");
+
+  const timeline = renderHyperframesTimeline();
+  assert.match(timeline, /semanticRecipe === "converge-center"/);
+  assert.match(timeline, /semanticRecipe === "filter-pass"/);
+  assert.match(timeline, /semanticRecipe === "turn-reframe"/);
+  assert.match(timeline, /semanticRecipe === "question-hold"/);
+  const css = renderHyperframesStyles({
+    canvas: { width: 1440, height: 1080 },
+    background: "#F4F1EA",
+    visualSystem: resolveVisualSystem(sampleStoryboard()),
+  });
+  assert.match(css, /\.bd-process-track/);
+  assert.match(css, /\.bd-filter-gate/);
+  assert.match(css, /\.bd-question-aperture/);
+  assert.match(css, /var\(--bd-accent-primary\)/);
+});
+
+test("invalid semantic recipe structure blocks quality and valid items join keyword audit", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 5;
+  raw.beats[0].end = 5;
+  raw.beats[0].duration = 5;
+  raw.beats[0].text = "数据、经验和反馈最终汇成共同结论。";
+  raw.beats[0].cards = [{
+    id: "converge",
+    type: "concept",
+    variant: "converge-center",
+    lines: ["数据", "经验", "反馈"],
+    start: 0.2,
+    duration: 4.5,
+  }];
+  const invalid = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.equal(invalid.blocking, true);
+  assert.ok(invalid.issues.some((issue) => issue.code === "semantic_recipe_structure_invalid"));
+  raw.beats[0].cards[0].title = "共同结论";
+  const storyboard = hydrateStoryboard(raw);
+  const schedule = semanticRecipeSchedule(storyboard.beats[0].cards[0], storyboard.beats[0].director, storyboard.beats[0]);
+  assert.equal(schedule.item_starts.length, 3);
+  assert.ok(schedule.item_starts[0] < schedule.item_starts[1]);
+  assert.ok(schedule.item_starts[1] < schedule.item_starts[2]);
+  assert.ok(schedule.title_start > schedule.item_starts[2]);
+  const valid = analyzeStoryboardQuality(storyboard);
+  assert.ok(!valid.issues.some((issue) => issue.code === "semantic_recipe_structure_invalid"));
+  const keywords = planKeywordSyncAudit(storyboard);
+  assert.equal(keywords.filter((audit) => audit.target_kind === "semantic-converge-center").length, 2);
+  assert.ok(keywords.some((audit) => audit.target_kind === "conclusion" && audit.text === "共同结论"));
 });
 
 test("theme contract gives prompts and every component skin one semantic palette", () => {
