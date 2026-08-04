@@ -64,6 +64,13 @@ import {
   resolveListRecipe,
 } from "../src/motion-system/list-recipes.mjs";
 import {
+  contrastRecipeTiming,
+  contrastSequenceEnterSpan,
+  getContrastRecipe,
+  listContrastRecipeIds,
+  resolveContrastRecipe,
+} from "../src/motion-system/contrast-recipes.mjs";
+import {
   fitCardWidth,
   shouldMarkCardLines,
   renderCardLayer,
@@ -1382,6 +1389,76 @@ test("invalid list-sequence item count blocks quality without changing collectio
   delete raw.beats[0].cards[0].variant;
   const collection = analyzeStoryboardQuality(hydrateStoryboard(raw));
   assert.ok(!collection.issues.some((issue) => issue.code === "list_sequence_items_invalid"));
+});
+
+test("contrast-sequence stages A/B focus and supports horizontal or vertical splits", () => {
+  assert.deepEqual(listContrastRecipeIds(), ["contrast-sequence"]);
+  assert.equal(getContrastRecipe("contrast-sequence").vertical_variants.includes("top-bottom"), true);
+  assert.deepEqual(contrastRecipeTiming("high"), {
+    divider_enter: 0.18,
+    side_enter: 0.24,
+    side_gap: 0.42,
+    previous_dim: 0.18,
+    conclusion_enter: 0.22,
+  });
+  const card = {
+    id: "tradeoff",
+    type: "contrast",
+    title: "真正的平衡是主动取舍",
+    lines: ["只追求产量", "为创造留出空间"],
+    start: 0.5,
+    duration: 3,
+    motion: { enter: "reveal", enter_duration: 0.42, exit: "fade" },
+  };
+  const plan = resolveContrastRecipe(card, { energy_band: "medium" });
+  assert.equal(plan.recipe_id, "contrast-sequence");
+  assert.equal(plan.layout, "left-right");
+  assert.deepEqual(plan.sides, card.lines);
+  assert.equal(plan.conclusion, card.title);
+  assert.equal(contrastSequenceEnterSpan(card, "medium"), 1.468);
+  assert.equal(cardEnterSpan(card, "medium"), 1.468);
+  assert.equal(resolveContrastRecipe({ ...card, variant: "top-bottom" }).layout, "top-bottom");
+  assert.equal(resolveContrastRecipe({ type: "contrast", lines: ["只有一侧"] }), null);
+
+  const html = renderCardLayer(card, {
+    beat_id: "beat_tradeoff",
+    duration: 4,
+    director: { energy_band: "medium" },
+  });
+  assert.match(html, /is-contrast-sequence/);
+  assert.match(html, /data-contrast-recipe="contrast-sequence"/);
+  assert.match(html, /data-contrast-layout="left-right"/);
+  assert.match(html, /bd-contrast-divider/);
+  assert.match(html, /bd-contrast-accent/);
+  assert.match(html, /bd-contrast-conclusion/);
+
+  const timeline = renderHyperframesTimeline();
+  assert.match(timeline, /contrastRecipe === "contrast-sequence"/);
+  assert.match(timeline, /contrastPreviousDim/);
+  assert.match(timeline, /secondSideAt/);
+  assert.match(timeline, /contrastConclusion/);
+  const css = renderHyperframesStyles({
+    canvas: { width: 1440, height: 1080 },
+    background: "#F4F1EA",
+    visualSystem: resolveVisualSystem(sampleStoryboard()),
+  });
+  assert.match(css, /\.text-card\.is-contrast-sequence/);
+  assert.match(css, /var\(--bd-accent-primary\)/);
+  assert.match(css, /data-contrast-layout="top-bottom"/);
+});
+
+test("incomplete contrast card is a blocking quality issue", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].cards = [{
+    id: "one-sided",
+    type: "contrast",
+    lines: ["只展示 A"],
+    start: 0.5,
+    duration: 1.4,
+  }];
+  const quality = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.equal(quality.blocking, true);
+  assert.ok(quality.issues.some((issue) => issue.code === "contrast_recipe_sides_invalid"));
 });
 
 test("theme contract gives prompts and every component skin one semantic palette", () => {

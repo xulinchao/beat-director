@@ -20,6 +20,7 @@ import { fitCardWidth } from "../components/hyperframes-layers.mjs";
 import { analyzeAttentionRelay } from "../motion-system/attention-relay.mjs";
 import { getNumberRecipe, resolveNumberRecipe } from "../motion-system/number-recipes.mjs";
 import { getListRecipe, resolveListRecipe } from "../motion-system/list-recipes.mjs";
+import { resolveContrastRecipe } from "../motion-system/contrast-recipes.mjs";
 
 function dominantRatio(values) {
   if (!values.length) return 0;
@@ -372,6 +373,14 @@ export function analyzeStoryboardQuality(storyboard) {
         add(
           "list_sequence_items_invalid",
           `${beat.beat_id}/${card.id}: list-sequence 必须是 2–6 个非空 lines。集合列表请移除 sequence variant，长列表请拆 Beat 或先聚类。`,
+          "error",
+          beat.beat_id,
+        );
+      }
+      if (card.type === "contrast" && !resolveContrastRecipe(card, beat.director || {})) {
+        add(
+          "contrast_recipe_sides_invalid",
+          `${beat.beat_id}/${card.id}: 对比卡必须提供恰好两个非空 lines，分别代表 A/B 两侧；不要只展示单侧或把结论塞成第三侧。`,
           "error",
           beat.beat_id,
         );

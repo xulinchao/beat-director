@@ -1,6 +1,7 @@
 import { anchorStyle, cssLength, escapeAttr, layerTiming } from "../core/html-utils.mjs";
 import { resolveNumberRecipe } from "../motion-system/number-recipes.mjs";
 import { resolveListRecipe } from "../motion-system/list-recipes.mjs";
+import { resolveContrastRecipe } from "../motion-system/contrast-recipes.mjs";
 
 /** Opt-in only — auto ①②③ looks cheap on cut-paper teaching cards. */
 const MARK_GLYPHS = Object.freeze(["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"]);
@@ -226,9 +227,27 @@ function renderNumberRecipeContent(plan) {
           </div>`;
 }
 
+function renderContrastRecipeContent(plan) {
+  const panels = plan.sides.map((line, index) => {
+    const side = index === 0 ? "left" : "right";
+    const label = index === 0 ? "甲" : "乙";
+    return `<div class="card-line pc-contrast-panel ${side}" data-card-line-index="${index}" data-contrast-side="${side}">
+              <i class="bd-contrast-accent" data-card-decoration="active-side" aria-hidden="true"></i>
+              <span class="pc-contrast-index">${label}</span>
+              <span class="line-text">${escapeAttr(line)}</span>
+            </div>`;
+  }).join(`<i class="bd-contrast-divider" data-card-decoration="divider" aria-hidden="true"></i>`);
+  const conclusion = plan.conclusion
+    ? `<div class="card-title bd-contrast-conclusion">${escapeAttr(plan.conclusion)}</div>`
+    : "";
+  return `<div class="pc-contrast-grid bd-contrast-grid is-${plan.layout}">${panels}</div>${conclusion}`;
+}
+
 export function renderPaperCutCardContent(card = {}, lines = [], director = {}) {
   const numberPlan = resolveNumberRecipe(card, director);
   if (numberPlan) return renderNumberRecipeContent(numberPlan);
+  const contrastPlan = resolveContrastRecipe(card, director);
+  if (contrastPlan) return renderContrastRecipeContent(contrastPlan);
   const type = String(card.type || "concept");
   const titleText = card.title ? escapeAttr(card.title) : "";
   const title = titleText ? `<div class="card-title">${titleText}</div>` : "";
@@ -336,6 +355,7 @@ export function renderCardLayer(card, beat, stage = null, options = {}) {
   const marked = shouldMarkCardLines(card, lines);
   const numberPlan = resolveNumberRecipe(card, beat.director || {});
   const listPlan = resolveListRecipe(card, beat.director || {});
+  const contrastPlan = resolveContrastRecipe(card, beat.director || {});
   const content = renderPaperCutCardContent(card, lines, beat.director || {});
   const directCardTypes = new Set(["concept", "definition", "quote", "contrast", "list", "evidence", "warning", "principle", "closing"]);
   const width = cssLength(fitCardWidth(card, lines), 360);
@@ -361,6 +381,9 @@ export function renderCardLayer(card, beat, stage = null, options = {}) {
   const listAttr = listPlan
     ? ` data-list-recipe="${listPlan.recipe_id}" data-list-item-enter="${listPlan.timing.item_enter}" data-list-item-gap="${listPlan.timing.item_gap}" data-list-previous-dim="${listPlan.timing.previous_dim}"`
     : "";
+  const contrastAttr = contrastPlan
+    ? ` data-contrast-recipe="${contrastPlan.recipe_id}" data-contrast-layout="${contrastPlan.layout}" data-contrast-divider-enter="${contrastPlan.timing.divider_enter}" data-contrast-side-enter="${contrastPlan.timing.side_enter}" data-contrast-side-gap="${contrastPlan.timing.side_gap}" data-contrast-previous-dim="${contrastPlan.timing.previous_dim}" data-contrast-conclusion-enter="${contrastPlan.timing.conclusion_enter}"`
+    : "";
   const paperMotif = resolveCardPaperMotif(card, beat);
   // Ceremonial frame owns the border language; keep corner stamps for rail cards only.
   const ornament = frameSrc || directCardTypes.has(String(card.type || "concept"))
@@ -379,10 +402,11 @@ export function renderCardLayer(card, beat, stage = null, options = {}) {
     relay ? "is-relay" : "",
     numberPlan ? "is-number-recipe" : "",
     listPlan ? "is-list-sequence" : "",
+    contrastPlan ? "is-contrast-sequence" : "",
     frameSrc ? "is-ceremonial" : "",
     `density-${density}`,
   ].filter(Boolean).join(" ");
-  return `        <div id="${escapeAttr(beat.beat_id)}-${escapeAttr(card.id)}" class="${classes}" data-component="${escapeAttr(card.type || "concept")}" data-card-variant="${escapeAttr(card.variant || "default")}" data-card-density="${density}" data-card-width="${Number(widthNumber)}" data-card-motif="${escapeAttr(paperMotif)}" data-layer-kind="card" data-card-anchor="${escapeAttr(anchor)}" data-card-occlusion="${escapeAttr(strategy)}"${markAttr}${relayAttr}${numberAttr}${listAttr} data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(card.motion?.enter || "reveal")}" data-layer-enter-duration="${Number(card.motion?.enter_duration ?? 0.4)}" data-layer-enter-ease="${escapeAttr(card.motion?.enter_ease || "power3.out")}" data-layer-stagger="${Number(card.motion?.stagger ?? 0.08)}" data-layer-exit="${escapeAttr(card.motion?.exit || "fade")}" data-layer-exit-duration="${Number(card.motion?.exit_duration ?? 0.24)}" style="${cardStageStyle(anchor, x, y, takeover)}width:${width};">
+  return `        <div id="${escapeAttr(beat.beat_id)}-${escapeAttr(card.id)}" class="${classes}" data-component="${escapeAttr(card.type || "concept")}" data-card-variant="${escapeAttr(card.variant || "default")}" data-card-density="${density}" data-card-width="${Number(widthNumber)}" data-card-motif="${escapeAttr(paperMotif)}" data-layer-kind="card" data-card-anchor="${escapeAttr(anchor)}" data-card-occlusion="${escapeAttr(strategy)}"${markAttr}${relayAttr}${numberAttr}${listAttr}${contrastAttr} data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(card.motion?.enter || "reveal")}" data-layer-enter-duration="${Number(card.motion?.enter_duration ?? 0.4)}" data-layer-enter-ease="${escapeAttr(card.motion?.enter_ease || "power3.out")}" data-layer-stagger="${Number(card.motion?.stagger ?? 0.08)}" data-layer-exit="${escapeAttr(card.motion?.exit || "fade")}" data-layer-exit-duration="${Number(card.motion?.exit_duration ?? 0.24)}" style="${cardStageStyle(anchor, x, y, takeover)}width:${width};">
           <i class="card-corner c1"></i><i class="card-corner c2"></i><i class="card-corner c3"></i><i class="card-corner c4"></i>
           ${frame}
           ${ornament}

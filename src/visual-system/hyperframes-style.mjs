@@ -681,6 +681,59 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
       .text-card.is-list-sequence .card-line {
         transform-origin: left center;
       }
+      .text-card.is-contrast-sequence .bd-contrast-grid {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        gap: 14px;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-grid.is-left-right {
+        flex-direction: row;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-grid.is-top-bottom {
+        flex-direction: column;
+      }
+      .text-card.is-contrast-sequence .pc-contrast-panel {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid var(--bd-border-role);
+        background: var(--bd-surface-muted);
+        color: var(--bd-ink);
+        transform-origin: center;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-accent {
+        position: absolute;
+        display: block;
+        background: var(--bd-accent-primary);
+      }
+      .text-card.is-contrast-sequence .bd-contrast-grid.is-left-right .bd-contrast-accent {
+        inset: 0 auto 0 0;
+        width: 7px;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-grid.is-top-bottom .bd-contrast-accent {
+        inset: 0 0 auto 0;
+        height: 7px;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-divider {
+        display: block;
+        flex: 0 0 auto;
+        align-self: stretch;
+        background: var(--bd-border-role);
+      }
+      .text-card.is-contrast-sequence .bd-contrast-grid.is-left-right .bd-contrast-divider {
+        width: 2px;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-grid.is-top-bottom .bd-contrast-divider {
+        height: 2px;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-conclusion {
+        display: block;
+        width: fit-content;
+        margin: 16px auto 0;
+        background: var(--bd-accent-soft);
+        color: var(--bd-accent-primary);
+        text-align: center;
+      }
       .text-card.closing {
         min-height: 148px;
         text-align: center;
@@ -1384,6 +1437,47 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
       #root[data-overlay-family="cut-label"] .text-card.contrast.density-compact .pc-contrast-index {
         flex: 0 0 auto;
         font-size: 15px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence {
+        padding: 0 0 18px !important;
+        background: var(--pc-background) !important;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence .pc-contrast-grid {
+        gap: 12px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence[data-contrast-layout="left-right"] .pc-contrast-grid {
+        min-height: 190px;
+        flex-direction: row;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence[data-contrast-layout="top-bottom"] .pc-contrast-grid {
+        min-height: 0;
+        flex-direction: column;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence .pc-contrast-panel,
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence .pc-contrast-panel.left,
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence .pc-contrast-panel.right {
+        min-height: 116px;
+        padding: 24px 28px 24px 34px;
+        border: 1px solid var(--pc-border);
+        background: var(--pc-muted);
+        color: var(--pc-foreground);
+        box-shadow: none;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence[data-contrast-layout="left-right"] .pc-contrast-panel {
+        min-height: 190px;
+        flex-direction: column;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence[data-contrast-layout="top-bottom"] .pc-contrast-panel {
+        flex-direction: row;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence .pc-contrast-index {
+        color: var(--pc-muted-foreground);
+        opacity: 1;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence .bd-contrast-conclusion {
+        margin-top: 18px;
+        background: color-mix(in srgb, var(--pc-primary) 14%, var(--pc-background));
+        color: var(--pc-primary);
       }
 
       /* 伍 · 列表：纸面登记册 + 朱红方印，第二行错位。 */

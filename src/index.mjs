@@ -96,6 +96,14 @@ export {
   resolveListRecipe,
 } from "./motion-system/list-recipes.mjs";
 export {
+  CONTRAST_RECIPES,
+  contrastRecipeTiming,
+  contrastSequenceEnterSpan,
+  getContrastRecipe,
+  listContrastRecipeIds,
+  resolveContrastRecipe,
+} from "./motion-system/contrast-recipes.mjs";
+export {
   ENERGY_BAND_MOTION,
   motionDefaultsFromEnergy,
 } from "./motion-system/energy-defaults.mjs";

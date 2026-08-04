@@ -337,8 +337,10 @@ export function renderHyperframesTimeline() {
             var stagger = Math.max(0.03, Math.min(0.6, parseFloat(layer.dataset.layerStagger || "0.08")));
             var typeInAt = layerStart + Math.max(0.18, layerEnterDuration * 0.45);
             var structuralLinesOwnEnter = false;
+            var structuralTitleOwnEnter = false;
             var numberRecipe = layer.dataset.numberRecipe || "";
             var listRecipe = layer.dataset.listRecipe || "";
+            var contrastRecipe = layer.dataset.contrastRecipe || "";
 
             if (numberRecipe === "number-reveal") {
               structuralLinesOwnEnter = true;
@@ -430,6 +432,116 @@ export function renderHyperframesTimeline() {
               });
             }
 
+            if (contrastRecipe === "contrast-sequence" && lines.length === 2) {
+              structuralLinesOwnEnter = true;
+              structuralTitleOwnEnter = true;
+              var contrastLayout = layer.dataset.contrastLayout || "left-right";
+              var contrastDivider = layer.querySelector(".bd-contrast-divider");
+              var contrastConclusion = layer.querySelector(".bd-contrast-conclusion");
+              var contrastAccents = layer.querySelectorAll(".bd-contrast-accent");
+              var contrastDividerEnter = Math.max(0.1, Number(layer.dataset.contrastDividerEnter || "0.24"));
+              var contrastSideEnter = Math.max(0.12, Number(layer.dataset.contrastSideEnter || "0.32"));
+              var authoredContrastGap = Math.max(contrastSideEnter, Number(layer.dataset.contrastSideGap || "0.56"));
+              var contrastPreviousDim = Math.max(0.12, Number(layer.dataset.contrastPreviousDim || "0.22"));
+              var contrastConclusionEnter = Math.max(0.12, Number(layer.dataset.contrastConclusionEnter || "0.26"));
+              var contrastLead = 0.14;
+              var contrastBudget = attentionWindow && attentionWindow.mode === "primary-motion"
+                ? Math.max(contrastSideEnter * 2, Number(attentionWindow.end) - Number(attentionWindow.start) - contrastLead)
+                : authoredContrastGap + contrastSideEnter + contrastDividerEnter * 0.45;
+              var contrastGap = Math.min(authoredContrastGap, Math.max(contrastSideEnter, contrastBudget - contrastSideEnter - contrastDividerEnter * 0.45));
+              var firstSideAt = layerStart + contrastLead + contrastDividerEnter * 0.45;
+              var secondSideAt = firstSideAt + contrastGap;
+              var conclusionAt = secondSideAt + contrastSideEnter + 0.08;
+              var verticalContrast = contrastLayout === "top-bottom";
+              tl.set(lines, {
+                opacity: 0,
+                x: verticalContrast ? 0 : function(lineIndex) { return lineIndex === 0 ? -28 : 28; },
+                y: verticalContrast ? function(lineIndex) { return lineIndex === 0 ? -22 : 22; } : 0,
+                scale: 0.98
+              }, layerStart);
+              if (contrastAccents.length) {
+                tl.set(contrastAccents, {
+                  scaleX: verticalContrast ? 0 : 1,
+                  scaleY: verticalContrast ? 1 : 0,
+                  transformOrigin: verticalContrast ? "left center" : "center top"
+                }, layerStart);
+              }
+              if (contrastDivider) {
+                tl.set(contrastDivider, {
+                  scaleX: verticalContrast ? 0 : 1,
+                  scaleY: verticalContrast ? 1 : 0,
+                  transformOrigin: "center"
+                }, layerStart);
+                tl.to(contrastDivider, {
+                  scaleX: 1,
+                  scaleY: 1,
+                  duration: contrastDividerEnter,
+                  ease: "power2.out"
+                }, layerStart + contrastLead);
+              }
+              if (contrastConclusion) tl.set(contrastConclusion, { opacity: 0, y: 14 }, layerStart);
+              tl.to(lines[0], {
+                opacity: 1,
+                x: 0,
+                y: 0,
+                scale: 1,
+                duration: contrastSideEnter,
+                ease: "power3.out"
+              }, firstSideAt);
+              if (contrastAccents[0]) {
+                tl.to(contrastAccents[0], {
+                  scaleX: 1,
+                  scaleY: 1,
+                  duration: contrastSideEnter,
+                  ease: "power3.out"
+                }, firstSideAt);
+              }
+              tl.to(lines[0], {
+                opacity: 0.58,
+                scale: 0.985,
+                duration: contrastPreviousDim,
+                ease: "power2.out"
+              }, secondSideAt);
+              if (contrastAccents[0]) {
+                tl.to(contrastAccents[0], {
+                  scaleX: verticalContrast ? 0.28 : 1,
+                  scaleY: verticalContrast ? 1 : 0.28,
+                  duration: contrastPreviousDim,
+                  ease: "power2.out"
+                }, secondSideAt);
+              }
+              tl.to(lines[1], {
+                opacity: 1,
+                x: 0,
+                y: 0,
+                scale: 1,
+                duration: contrastSideEnter,
+                ease: "power3.out"
+              }, secondSideAt);
+              if (contrastAccents[1]) {
+                tl.to(contrastAccents[1], {
+                  scaleX: 1,
+                  scaleY: 1,
+                  duration: contrastSideEnter,
+                  ease: "power3.out"
+                }, secondSideAt);
+              }
+              if (contrastConclusion) {
+                tl.to(lines, {
+                  opacity: 0.76,
+                  scale: 0.99,
+                  duration: contrastPreviousDim,
+                  ease: "power2.out"
+                }, conclusionAt);
+                tl.to(contrastConclusion, {
+                  opacity: 1,
+                  y: 0,
+                  duration: contrastConclusionEnter,
+                  ease: "power3.out"
+                }, conclusionAt);
+              }
+            }
+
             // Only animate parts that already belong to the supplied card system.
             // The offsets are deliberately small so the card keeps its print-design character.
             var conceptStrip = layer.querySelector(".pc-concept-strip");
@@ -454,7 +566,7 @@ export function renderHyperframesTimeline() {
                 layerStart + 0.08);
             }
             var contrastPanels = layer.querySelectorAll(".pc-contrast-panel");
-            if (contrastPanels.length) {
+            if (!contrastRecipe && contrastPanels.length) {
               structuralLinesOwnEnter = true;
               var compactContrast = layer.dataset.cardDensity === "compact";
               tl.fromTo(contrastPanels,
@@ -533,10 +645,10 @@ export function renderHyperframesTimeline() {
                 layerStart + 0.18);
             } else {
               // Shell first (visible empty board), then typography as one group — readable handoff.
-              if (title) tl.set(title, { opacity: 0, y: 18 }, layerStart);
+              if (title && !structuralTitleOwnEnter) tl.set(title, { opacity: 0, y: 18 }, layerStart);
               if (lines.length && !structuralLinesOwnEnter) tl.set(lines, { opacity: 0, y: 28 }, layerStart);
               if (marks.length) tl.set(marks, { opacity: 0, scale: 0.7 }, layerStart);
-              if (title) {
+              if (title && !structuralTitleOwnEnter) {
                 tl.to(title, { opacity: 1, y: 0, duration: 0.32, ease: "power3.out" }, typeInAt);
               }
               if (lines.length && !structuralLinesOwnEnter) {
