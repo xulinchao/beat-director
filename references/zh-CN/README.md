@@ -19,8 +19,16 @@
 | [scene-layers.md](./scene-layers.md) | enclosed 场景层模型、支持层选择与遮挡策略 |
 | [cards.md](./cards.md) | 卡片类型、文案、遮挡、动效表与验收清单 |
 | [visual-modes.md](./visual-modes.md) | `full-image` 与 `enclosed` 模式选择与资产管线 |
+| [theme-contract.md](./theme-contract.md) | 图片、背景、卡片、文字与道具共享的主题色彩职责 |
+| [attention-relay.md](./attention-relay.md) | 幕内唯一主运动焦点、静态次焦点与确定性交棒规则 |
+| [number-recipes.md](./number-recipes.md) | 数值增长、单位错时、百分比进度与后续数字 Recipe 边界 |
+| [list-recipes.md](./list-recipes.md) | 集合列表与逐步列表的选择、逐项强调和弱化规则 |
+| [contrast-recipes.md](./contrast-recipes.md) | A/B 顺序接棒、左右或上下分区与结论落定规则 |
+| [semantic-recipes.md](./semantic-recipes.md) | 流程、因果、聚合、分散、筛选、层级、转折、金句与问题 Recipe |
+| [visual-audit.md](./visual-audit.md) | 稳定帧、关键词/转场前后帧、独立审核包与增量缓存 |
 | [box-recipes.md](./box-recipes.md) | BOX 分阶段包装 recipe 目录（如 `slam-stack`） |
 | [recipe-intake.md](./recipe-intake.md) | 从 Shotcraft Gallery 纳入新 recipe 的反漂移协议 |
+| [external-knowledge-intake.md](./external-knowledge-intake.md) | 外部案例、验证器、可选工作流与极少数 Core 纳入的总门禁 |
 | [codex-imagegen-integration.md](./codex-imagegen-integration.md) | Codex `image-gen` 作为 full-image 资产后端的工作流 |
 | [advanced-rhythm.md](./advanced-rhythm.md) | 高级节奏法则：预期、时间预算与叙事经济 |
 

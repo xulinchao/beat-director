@@ -34,8 +34,16 @@ import {
 import { renderHyperframesStyles } from "../src/visual-system/hyperframes-style.mjs";
 import { listVisualPresets, resolveVisualSystem } from "../src/visual-system/presets.mjs";
 import { listThemePacks } from "../src/visual-system/theme-packs.mjs";
+import { compileThemePrompt, resolveThemeContract } from "../src/visual-system/theme-contract.mjs";
+import { visualSystemToCssVariables } from "../src/visual-system/style-bridge.mjs";
 import { recommendStyle } from "../src/workflows/style-recommendation.mjs";
 import { renderChineseReview } from "../src/workflows/storyboard-review.mjs";
+import { planFirstAppearanceAudit } from "../src/workflows/first-appearance-audit.mjs";
+import { planSceneRestAudit, renderSceneRestContactSheet } from "../src/workflows/scene-rest-audit.mjs";
+import { planKeywordSyncAudit, renderKeywordContactSheet } from "../src/workflows/keyword-sync-audit.mjs";
+import { buildVisualReviewPackage, renderVisualReviewInstructions } from "../src/workflows/visual-review-package.mjs";
+import { planTransitionBoundaryAudit, renderTransitionContactSheet } from "../src/workflows/transition-boundary-audit.mjs";
+import { finalizeVisualAuditCache, planVisualAuditCache, visualAuditHash } from "../src/workflows/visual-audit-cache.mjs";
 import { createEnclosedJobs } from "../src/adapters/enclosed/native-backend.mjs";
 import { ENERGY_BAND_MOTION } from "../src/motion-system/energy-defaults.mjs";
 import {
@@ -46,6 +54,34 @@ import {
   LINE_CHOREO,
 } from "../src/motion-system/card-motion-table.mjs";
 import { renderHyperframesTimeline } from "../src/motion-system/hyperframes-timeline.mjs";
+import { planAttentionRelay } from "../src/motion-system/attention-relay.mjs";
+import {
+  getNumberRecipe,
+  listNumberRecipeIds,
+  numberRecipeTiming,
+  resolveNumberRecipe,
+} from "../src/motion-system/number-recipes.mjs";
+import {
+  getListRecipe,
+  listListRecipeIds,
+  listRecipeTiming,
+  listSequenceEnterSpan,
+  resolveListRecipe,
+} from "../src/motion-system/list-recipes.mjs";
+import {
+  contrastRecipeTiming,
+  contrastSequenceEnterSpan,
+  getContrastRecipe,
+  listContrastRecipeIds,
+  resolveContrastRecipe,
+} from "../src/motion-system/contrast-recipes.mjs";
+import {
+  getSemanticRecipe,
+  listSemanticRecipeIds,
+  resolveSemanticRecipe,
+  semanticRecipeEnterSpan,
+  semanticRecipeSchedule,
+} from "../src/motion-system/semantic-recipes.mjs";
 import {
   fitCardWidth,
   shouldMarkCardLines,
@@ -157,6 +193,73 @@ test("schema 1.1 hydrates without mutating the input", () => {
   assert.deepEqual(normalized.directing_plan.hero_beat_ids, ["beat_001"]);
   assert.deepEqual(Object.keys(normalized.beats[0].motion.phases), ["enter", "hold", "emphasis", "exit", "handoff"]);
   assert.equal(normalized.beats[0].scene.composition, undefined);
+});
+
+test("first-appearance audit derives paired frames without adding schema state", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 6;
+  raw.beats[0].end = 6;
+  raw.beats[0].duration = 6;
+  raw.beats[0].cards = [{
+    id: "key-concept",
+    type: "concept",
+    start: 2,
+    duration: 2,
+    lines: ["关键概念"],
+  }];
+  raw.beats[0].props = [{
+    id: "support-arrow",
+    type: "symbol",
+    start: 0.5,
+    duration: 1,
+    image_file: "assets/props/arrow.png",
+  }, {
+    id: "present-at-cut",
+    type: "symbol",
+    start: 0,
+    duration: 1,
+    image_file: "assets/props/present.png",
+  }];
+  raw.beats[0].effects = [{ id: "decorative-glow", start: 3, duration: 1 }];
+  const before = structuredClone(raw);
+
+  const audits = planFirstAppearanceAudit(hydrateStoryboard(raw));
+
+  assert.deepEqual(raw, before);
+  assert.equal(audits.length, 2);
+  assert.deepEqual(audits.map((audit) => audit.layer_kind), ["card", "prop"]);
+  assert.deepEqual(audits.map((audit) => audit.layer_id), ["key-concept", "support-arrow"]);
+  assert.deepEqual(audits[0], {
+    audit_id: "beat_001:card:key-concept",
+    beat_id: "beat_001",
+    layer_kind: "card",
+    layer_id: "key-concept",
+    layer_index: 0,
+    dom_id: "beat_001-key-concept",
+    local_start: 2,
+    absolute_start: 2,
+    pre_time: 1,
+    post_time: 2.5,
+    expected: { pre: "absent", post: "present" },
+    file_stem: "beat_001-card-1-key-concept",
+  });
+  assert.equal(audits[1].pre_time, 0);
+  assert.equal(audits[1].post_time, 1);
+  assert.equal("appearance_audit" in raw.beats[0], false);
+});
+
+test("first-appearance audit keeps short-lived post samples inside the layer window", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].cards = [{
+    id: "flash-card",
+    type: "concept",
+    start: 1,
+    duration: 0.2,
+    lines: ["短暂出现"],
+  }];
+  const [audit] = planFirstAppearanceAudit(hydrateStoryboard(raw));
+  assert.ok(audit.post_time > audit.absolute_start);
+  assert.ok(audit.post_time < 1.2);
 });
 
 test("energy_band seeds motion defaults and author motion wins", () => {
@@ -306,6 +409,17 @@ test("collection cards auto-mark and widen instead of clipping single-line copy"
   assert.match(contrastHtml, /data-card-density="compact"/);
   assert.match(contrastHtml, /right:calc\(var\(--bd-safe-x\) \+ 84px\)/);
   assert.match(contrastHtml, /data-card-line-index="1"/);
+  const bottomHtml = renderCardLayer({
+    id: "bottom-safe",
+    type: "concept",
+    lines: ["safe"],
+    anchor: "bottom",
+    start: 0,
+    duration: 2,
+  }, { beat_id: "beat_bottom", duration: 2 });
+  assert.match(bottomHtml, /right:calc\(var\(--bd-safe-x\) - 0px\)/);
+  assert.match(bottomHtml, /top:calc\(54% \+ 0px\)/);
+  assert.match(bottomHtml, /translate:0 -50%/);
   const principleHtml = renderCardLayer({
     id: "direction",
     type: "principle",
@@ -398,6 +512,336 @@ test("takeover centers and widens; relay stacks same-anchor cards", () => {
   assert.match(timeline, /takeover/);
   assert.match(timeline, /cardRelay/);
   assert.match(timeline, /prevEnd > layerStart/);
+  assert.match(timeline, /orbitCardIsVertical/);
+  assert.match(timeline, /orbitShiftY = orbitCardOnTop \? 320 : 0/);
+  assert.match(timeline, /x: layoutX, y: layoutY, scale: 1/);
+});
+
+test("scene-rest audit samples settled frames before transitions and honors authored snapshots", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 4;
+  raw.beats[0].end = 2;
+  raw.beats[0].duration = 2;
+  raw.beats[0].cards = [{
+    id: "late-card",
+    type: "concept",
+    lines: ["稳定后检查"],
+    start: 0.8,
+    duration: 1.1,
+  }];
+  raw.beats.push({
+    ...structuredClone(raw.beats[0]),
+    beat_id: "beat_002",
+    start: 2,
+    end: 4,
+    duration: 2,
+    srt_indices: [2],
+    cards: [],
+    transition_in: { type: "crossfade", duration: 0.3 },
+    export: { snapshot_at: 3.25 },
+  });
+  const storyboard = hydrateStoryboard(raw);
+  const plan = planSceneRestAudit(storyboard);
+  assert.equal(plan.length, 2);
+  assert.equal(plan[0].source, "derived");
+  assert.ok(plan[0].time >= 1.2, `expected late card to settle before rest frame, got ${plan[0].time}`);
+  assert.ok(plan[0].time <= 1.667, `expected rest frame before outgoing transition, got ${plan[0].time}`);
+  assert.equal(plan[1].source, "authored");
+  assert.equal(plan[1].time, 3.25);
+  assert.equal(plan[1].frame, Math.round(3.25 * storyboard.canvas.fps));
+  assert.match(plan[0].file_name, /^001-beat_001-rest\.png$/);
+
+  const html = renderSceneRestContactSheet([
+    { ...plan[0], data_url: "data:image/png;base64,AAAA" },
+  ], storyboard.canvas);
+  assert.match(html, /每幕稳定帧/);
+  assert.match(html, /beat_001/);
+  assert.match(html, /data:image\/png;base64,AAAA/);
+  assert.match(html, /grid-template-columns: repeat\(4, 320px\)/);
+});
+
+test("transition-boundary audit samples only carry and transform cuts", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 6;
+  const template = raw.beats[0];
+  raw.beats = [0, 2, 4].map((start, index) => ({
+    ...structuredClone(template),
+    beat_id: `beat_00${index + 1}`,
+    start,
+    end: start + 2,
+    duration: 2,
+    director: {
+      ...structuredClone(template.director),
+      continuity: index === 0 ? "none" : index === 1 ? "carry" : "transform",
+      continuity_note: index === 1 ? "保留桌面骨架" : "便签变成路径",
+    },
+    transition_in: index === 0 ? { type: "none", duration: 0 } : { type: "crossfade", duration: 0.3 },
+  }));
+  const plan = planTransitionBoundaryAudit(hydrateStoryboard(raw));
+  assert.equal(plan.length, 2);
+  assert.equal(plan[0].continuity, "carry");
+  assert.equal(plan[1].continuity, "transform");
+  assert.ok(plan[0].before_time < plan[0].boundary_time);
+  assert.ok(plan[0].after_time > plan[0].boundary_time);
+  assert.match(plan[1].human_check, /可见变化/);
+  const html = renderTransitionContactSheet([{
+    ...plan[0],
+    before: { data_url: "data:image/png;base64,BEFORE" },
+    after: { data_url: "data:image/png;base64,AFTER" },
+  }], raw.canvas);
+  assert.match(html, /carry \/ transform 转场边界/);
+  assert.match(html, /保留桌面骨架/);
+  assert.match(html, /base64,BEFORE/);
+});
+
+test("visual audit cache reuses unchanged beats and invalidates only the edited beat", () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "beat-director-audit-cache-"));
+  fs.writeFileSync(path.join(temp, "beat-1.png"), "one");
+  fs.writeFileSync(path.join(temp, "beat-2.png"), "two");
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 4;
+  raw.beats = [0, 2].map((start, index) => ({
+    ...structuredClone(raw.beats[0]),
+    beat_id: `beat_00${index + 1}`,
+    start,
+    end: start + 2,
+    duration: 2,
+  }));
+  const storyboard = hydrateStoryboard(raw);
+  const scenePlan = planSceneRestAudit(storyboard);
+  const first = planVisualAuditCache({ root: temp, storyboard, runtimeHash: "runtime-a", scenePlan });
+  assert.deepEqual(first.miss_beat_ids, ["beat_001", "beat_002"]);
+  const previous = finalizeVisualAuditCache(first, {
+    storyboardHash: "board-a",
+    sceneRestAudits: [
+      { beat_id: "beat_001", snapshot: "beat-1.png" },
+      { beat_id: "beat_002", snapshot: "beat-2.png" },
+    ],
+  });
+  const second = planVisualAuditCache({ root: temp, storyboard, runtimeHash: "runtime-a", scenePlan, previous });
+  assert.deepEqual(second.hit_beat_ids, ["beat_001", "beat_002"]);
+  const changed = structuredClone(storyboard);
+  changed.beats[1].intent = "修改第二幕";
+  const partial = planVisualAuditCache({ root: temp, storyboard: changed, runtimeHash: "runtime-a", scenePlan: planSceneRestAudit(changed), previous });
+  assert.deepEqual(partial.hit_beat_ids, ["beat_001"]);
+  assert.deepEqual(partial.miss_beat_ids, ["beat_002"]);
+  const invalidated = planVisualAuditCache({ root: temp, storyboard, runtimeHash: "runtime-b", scenePlan, previous });
+  assert.equal(invalidated.hit_beat_ids.length, 0);
+  assert.equal(visualAuditHash({ b: 2, a: 1 }), visualAuditHash({ a: 1, b: 2 }));
+});
+
+test("keyword-sync audit derives internal Recipe beats without new Schema fields", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 6;
+  raw.beats[0].end = 6;
+  raw.beats[0].duration = 6;
+  raw.beats[0].text = "效率提升32%，先收集、再筛选、最后执行；不是只追求产量，而是为创造留白。";
+  raw.beats[0].director = { energy_band: "medium", visual_job: "compare" };
+  raw.beats[0].cards = [
+    {
+      id: "metric",
+      type: "evidence",
+      variant: "number",
+      title: "效率提升",
+      lines: ["32%", "每周节省 8 小时"],
+      start: 0,
+      duration: 2,
+    },
+    {
+      id: "steps",
+      type: "list",
+      variant: "sequence",
+      title: "三个步骤",
+      lines: ["先收集", "再筛选", "最后执行"],
+      start: 2,
+      duration: 2,
+    },
+    {
+      id: "tradeoff",
+      type: "contrast",
+      title: "主动取舍",
+      lines: ["只追求产量", "为创造留白"],
+      start: 4,
+      duration: 2,
+    },
+  ];
+  const plan = planKeywordSyncAudit(hydrateStoryboard(raw));
+  const kinds = plan.map((audit) => audit.target_kind);
+  assert.ok(kinds.includes("number"));
+  assert.ok(kinds.includes("unit"));
+  assert.equal(kinds.filter((kind) => kind === "list-item").length, 3);
+  assert.equal(kinds.filter((kind) => kind === "contrast-side").length, 2);
+  assert.ok(kinds.includes("conclusion"));
+  const number = plan.find((audit) => audit.target_kind === "number");
+  assert.equal(number.expected.pre, "not-final");
+  assert.equal(number.expected.text_mode, "equals");
+  assert.equal(number.expected.text, "32");
+  const secondListItem = plan.find((audit) => audit.target_kind === "list-item" && audit.target_index === 1);
+  assert.ok(secondListItem.pre_time < secondListItem.source_time);
+  assert.ok(secondListItem.post_time > secondListItem.source_time);
+  assert.equal(secondListItem.source_phrase, "再筛选");
+  assert.equal(secondListItem.source_timing.basis, "beat-text-character-estimate");
+  assert.ok(secondListItem.source_time > 0 && secondListItem.source_time < 6);
+  assert.notEqual(secondListItem.source_time, secondListItem.absolute_start);
+  assert.match(secondListItem.selector, /data-card-line-index/);
+
+  const sample = {
+    ...secondListItem,
+    pre: { data_url: "data:image/png;base64,PRE" },
+    post: { data_url: "data:image/png;base64,POST" },
+  };
+  const html = renderKeywordContactSheet([sample], raw.canvas);
+  assert.match(html, /关键词同步前后帧/);
+  assert.match(html, /再筛选/);
+  assert.match(html, /base64,PRE/);
+  assert.match(html, /grid-template-columns: repeat\(2, 670px\)/);
+});
+
+test("visual review package gives an independent reviewer evidence and a strict finding contract", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].director.visual_job = "explain";
+  const reviewPackage = buildVisualReviewPackage({
+    storyboard: hydrateStoryboard(raw),
+    storyboardHash: "abc123",
+    sceneRestAudits: [{ beat_id: "beat_001", beat_index: 0, time: 1.2, snapshot: "snapshots/scene-rest/abc/001.png" }],
+    keywordAudits: [{
+      audit_id: "beat_001:card:summary:title:0",
+      beat_id: "beat_001",
+      text: "测试",
+      target_kind: "title",
+      source_time: 0.8,
+      absolute_start: 0.9,
+      source_timing: { basis: "beat-text-character-estimate" },
+      pre: { snapshot: "snapshots/keyword/pre.png" },
+      post: { snapshot: "snapshots/keyword/post.png" },
+    }],
+    appearanceAudits: [{}],
+    technicalIssues: [{ level: "warning", code: "card_overlap" }],
+    artifacts: {
+      scene_contact_sheet: "snapshots/scene-rest-contact-sheet.png",
+      keyword_contact_sheet: "snapshots/keyword-contact-sheet.png",
+      technical_report: "snapshots/visual-collisions.json",
+    },
+  });
+  assert.equal(reviewPackage.package_version, "1.0");
+  assert.equal(reviewPackage.independence_contract.do_not_approve_storyboard, true);
+  assert.equal(reviewPackage.scene_reviews[0].visual_job, "explain");
+  assert.equal(reviewPackage.keyword_reviews[0].timing_basis, "beat-text-character-estimate");
+  assert.ok(reviewPackage.finding_contract.categories.includes("accidental_occlusion"));
+  const markdown = renderVisualReviewInstructions(reviewPackage);
+  assert.match(markdown, /只根据合成后的截图和技术报告/);
+  assert.match(markdown, /不要修改或批准/);
+  assert.match(markdown, /scene-rest-contact-sheet\.png/);
+  assert.match(markdown, /accidental_occlusion/);
+  assert.match(markdown, /合理且有叙事目的的重叠可以保留/);
+});
+
+test("attention relay derives one primary motion window without schema state", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 5;
+  raw.beats[0].end = 5;
+  raw.beats[0].duration = 5;
+  raw.beats[0].director.visual_job = "process";
+  raw.beats[0].director.energy_band = "medium";
+  raw.beats[0].motion = { hold: "slow_push_in", intensity: 0.28 };
+  raw.beats[0].props = [{
+    id: "tool",
+    type: "symbol",
+    image_file: "assets/props/tool.png",
+    start: 0.8,
+    duration: 3,
+    motion: { enter: "fade_scale", enter_duration: 0.6 },
+  }];
+  raw.beats[0].cards = [{
+    id: "result",
+    type: "concept",
+    lines: ["结果"],
+    start: 1,
+    duration: 3,
+  }];
+  const beat = hydrateStoryboard(raw).beats[0];
+  const before = structuredClone(beat);
+  const plan = planAttentionRelay(beat);
+
+  assert.deepEqual(beat, before);
+  assert.equal("focus_owner" in beat, false);
+  assert.equal(plan.plan_version, "1");
+  assert.equal(plan.scene.effective_hold, "near_still");
+  assert.equal(plan.scene.effective_intensity, 0.08);
+  assert.deepEqual(plan.windows.map((window) => window.owner_ids[0]), ["tool", "result"]);
+  assert.equal(plan.windows[0].end, 1);
+  assert.equal(plan.windows[0].overlap_resolved, true);
+  assert.equal(plan.windows[0].scene_state, "deemphasized");
+  assert.ok(plan.issues.some((issue) => issue.code === "attention_motion_window_truncated"));
+  const clip = renderBeatClip(beat, "enclosed", 0, 1, null, 5, hydrateStoryboard(raw).visual_system);
+  const timeline = renderHyperframesTimeline();
+  assert.match(clip, /data-attention-relay=/);
+  assert.match(clip, /&quot;plan_version&quot;:&quot;1&quot;/);
+  assert.match(timeline, /attentionByDomId/);
+  assert.match(timeline, /attentionStatic/);
+  assert.match(timeline, /effective_hold/);
+  assert.match(timeline, /forcedSettleAt/);
+});
+
+test("attention relay demotes simultaneous entrants and groups an authored cast", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 4;
+  raw.beats[0].end = 4;
+  raw.beats[0].duration = 4;
+  raw.beats[0].props = [{
+    id: "icon",
+    image_file: "assets/props/icon.png",
+    start: 1,
+    duration: 2,
+  }];
+  raw.beats[0].cards = [{
+    id: "label",
+    type: "concept",
+    lines: ["标签"],
+    start: 1,
+    duration: 2,
+  }];
+  const simultaneous = planAttentionRelay(hydrateStoryboard(raw).beats[0]);
+  assert.equal(simultaneous.windows.find((window) => window.owner_ids[0] === "label").mode, "primary-motion");
+  assert.equal(simultaneous.windows.find((window) => window.owner_ids[0] === "icon").mode, "secondary-static");
+  assert.ok(simultaneous.issues.some((issue) => issue.code === "attention_simultaneous_entry_demoted"));
+
+  raw.beats[0].scene.type = "board";
+  raw.beats[0].scene.image_file = undefined;
+  raw.beats[0].cards = [];
+  raw.beats[0].props = [
+    { id: "a", serves: "cast", image_file: "a.png", start: 0.6, duration: 2 },
+    { id: "b", serves: "cast", image_file: "b.png", start: 0.6, duration: 2 },
+  ];
+  const ensemble = planAttentionRelay(hydrateStoryboard(raw).beats[0]);
+  assert.deepEqual(ensemble.windows[0].owner_ids, ["a", "b"]);
+  assert.equal(ensemble.windows[1].mode, "ensemble-member");
+  assert.ok(!ensemble.issues.some((issue) => issue.code === "attention_simultaneous_entry_demoted"));
+});
+
+test("attention relay blocks authored scene keyframes from competing with support action", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].motion = {
+    keyframes: [{ at: 0.8, duration: 0.6, x: 80, scale: 1.08 }],
+  };
+  raw.beats[0].props = [{
+    id: "action",
+    image_file: "action.png",
+    start: 0.9,
+    duration: 1,
+  }];
+  const storyboard = hydrateStoryboard(raw);
+  const plan = planAttentionRelay(storyboard.beats[0]);
+  assert.equal(plan.scene.suppress_keyframes, true);
+  assert.ok(plan.issues.some((issue) => issue.code === "attention_scene_keyframes_conflict" && issue.severity === "error"));
+  const quality = analyzeStoryboardQuality(storyboard);
+  assert.equal(quality.blocking, true);
+  assert.ok(quality.issues.some((issue) => issue.code === "attention_scene_keyframes_conflict"));
+
+  raw.beats[0].motion.keyframes = [{ at: 0.1, duration: 0.3, x: 40, scale: 1.03 }];
+  const sequential = planAttentionRelay(hydrateStoryboard(raw).beats[0]);
+  assert.equal(sequential.scene.suppress_keyframes, false);
+  assert.ok(!sequential.issues.some((issue) => issue.code === "attention_scene_keyframes_conflict"));
 });
 
 test("scene entrance establishes its visual anchor on the exact first frame", () => {
@@ -1022,6 +1466,357 @@ test("visual presets are original, complete, and compile to CSS variables", () =
   assert.match(fontCss, /--bd-font-body: "SimHei", sans-serif/);
 });
 
+test("number-reveal recipe registry and safe resolver keep Schema 1.1 stable", () => {
+  assert.deepEqual(listNumberRecipeIds(), ["number-reveal"]);
+  assert.equal(getNumberRecipe("number-reveal").max_decimals, 3);
+  assert.deepEqual(numberRecipeTiming("high"), {
+    count_duration: 0.5,
+    unit_delay: 0.1,
+    settle_duration: 0.18,
+    progress_duration: 0.5,
+  });
+  const resolved = resolveNumberRecipe({
+    type: "evidence",
+    variant: "number",
+    title: "效率提升",
+    lines: ["32%", "每周节省 8 小时"],
+  }, { energy_band: "medium" });
+  assert.deepEqual(resolved, {
+    recipe_id: "number-reveal",
+    value: 32,
+    decimals: 0,
+    unit: "%",
+    label: "效率提升",
+    explanation: ["每周节省 8 小时"],
+    progress_ratio: 0.32,
+    timing: {
+      count_duration: 0.7,
+      unit_delay: 0.13,
+      settle_duration: 0.22,
+      progress_duration: 0.7,
+    },
+  });
+  assert.equal(resolveNumberRecipe({ type: "concept", lines: ["2024 年发布"] }), null);
+  assert.equal(resolveNumberRecipe({ type: "evidence", lines: ["报告覆盖 2024 人"] }), null);
+  assert.equal(resolveNumberRecipe({ type: "evidence", lines: ["2024年"] }), null);
+  assert.equal(resolveNumberRecipe({ type: "evidence", lines: ["3.5倍"] }).value, 3.5);
+
+  const card = {
+    id: "growth",
+    type: "evidence",
+    variant: "number",
+    title: "效率提升",
+    lines: ["32%", "每周节省 8 小时"],
+    start: 0.8,
+    duration: 2.8,
+    occlusion_strategy: "deemphasize_scene",
+    motion: { enter: "reveal", enter_duration: 0.42, exit: "fade" },
+  };
+  const html = renderCardLayer(card, {
+    beat_id: "beat_metric",
+    duration: 4,
+    director: { energy_band: "medium" },
+  });
+  assert.match(html, /is-number-recipe/);
+  assert.match(html, /data-number-recipe="number-reveal"/);
+  assert.match(html, /data-number-value="32"/);
+  assert.match(html, /class="bd-number-value">0</);
+  assert.match(html, /class="bd-number-unit">%</);
+  assert.match(html, /bd-number-progress-fill/);
+  assert.doesNotMatch(html, /No\.027/);
+  assert.equal(cardEnterSpan(card, "medium"), 1.1);
+
+  const timeline = renderHyperframesTimeline();
+  assert.match(timeline, /numberRecipe === "number-reveal"/);
+  assert.match(timeline, /formatMetricValue/);
+  assert.ok(timeline.includes("replace(/\\B(?=(\\d{3})+(?!\\d))/g"));
+  assert.match(timeline, /numberState/);
+  assert.match(timeline, /scaleX: progressRatio/);
+  const css = renderHyperframesStyles({
+    canvas: { width: 1440, height: 1080 },
+    background: "#F4F1EA",
+    visualSystem: resolveVisualSystem(sampleStoryboard()),
+  });
+  assert.match(css, /\.bd-number-value/);
+  assert.match(css, /var\(--bd-accent-primary\)/);
+  assert.match(css, /\.bd-number-unit/);
+});
+
+test("invalid explicit number recipe is a blocking quality issue", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].cards = [{
+    id: "broken-number",
+    type: "evidence",
+    variant: "number",
+    lines: ["大幅提升"],
+    start: 0.5,
+    duration: 1.4,
+  }];
+  const quality = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.equal(quality.blocking, true);
+  assert.ok(quality.issues.some((issue) => issue.code === "number_recipe_value_invalid"));
+});
+
+test("list-sequence registry distinguishes stepwise lists from collection lists", () => {
+  assert.deepEqual(listListRecipeIds(), ["list-sequence"]);
+  assert.equal(getListRecipe("list-sequence").max_items, 6);
+  assert.deepEqual(listRecipeTiming("medium"), {
+    item_enter: 0.3,
+    item_gap: 0.5,
+    previous_dim: 0.22,
+    final_hold: 1,
+  });
+  const sequence = {
+    type: "list",
+    variant: "sequence",
+    lines: ["先收集", "再筛选", "最后执行"],
+  };
+  assert.deepEqual(resolveListRecipe(sequence, { energy_band: "medium" }).items, sequence.lines);
+  assert.equal(listSequenceEnterSpan(sequence, "medium"), 1.48);
+  assert.equal(resolveListRecipe({ type: "list", lines: sequence.lines }), null);
+  assert.equal(resolveListRecipe({ type: "list", variant: "sequence", lines: ["只有一项"] }), null);
+  const card = {
+    id: "steps",
+    type: "list",
+    variant: "sequence",
+    title: "三个步骤",
+    lines: sequence.lines,
+    start: 0.6,
+    duration: 3,
+    motion: { enter: "reveal", enter_duration: 0.42, exit: "fade" },
+  };
+  const html = renderCardLayer(card, {
+    beat_id: "beat_steps",
+    duration: 4,
+    director: { energy_band: "medium" },
+  });
+  assert.match(html, /is-list-sequence/);
+  assert.match(html, /data-list-recipe="list-sequence"/);
+  assert.match(html, /data-list-item-gap="0\.5"/);
+  assert.equal(cardEnterSpan(card, "medium"), 1.48);
+  const timeline = renderHyperframesTimeline();
+  assert.match(timeline, /listRecipe === "list-sequence"/);
+  assert.match(timeline, /listPreviousDim/);
+  assert.match(timeline, /color: "var\(--bd-accent-primary\)"/);
+});
+
+test("invalid list-sequence item count blocks quality without changing collection lists", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 5;
+  raw.beats[0].end = 5;
+  raw.beats[0].duration = 5;
+  raw.beats[0].cards = [{
+    id: "too-many",
+    type: "list",
+    variant: "sequence",
+    lines: ["一", "二", "三", "四", "五", "六", "七"],
+    start: 0.5,
+    duration: 4,
+  }];
+  const invalid = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.equal(invalid.blocking, true);
+  assert.ok(invalid.issues.some((issue) => issue.code === "list_sequence_items_invalid"));
+
+  delete raw.beats[0].cards[0].variant;
+  const collection = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.ok(!collection.issues.some((issue) => issue.code === "list_sequence_items_invalid"));
+});
+
+test("contrast-sequence stages A/B focus and supports horizontal or vertical splits", () => {
+  assert.deepEqual(listContrastRecipeIds(), ["contrast-sequence"]);
+  assert.equal(getContrastRecipe("contrast-sequence").vertical_variants.includes("top-bottom"), true);
+  assert.deepEqual(contrastRecipeTiming("high"), {
+    divider_enter: 0.18,
+    side_enter: 0.24,
+    side_gap: 0.42,
+    previous_dim: 0.18,
+    conclusion_enter: 0.22,
+  });
+  const card = {
+    id: "tradeoff",
+    type: "contrast",
+    title: "真正的平衡是主动取舍",
+    lines: ["只追求产量", "为创造留出空间"],
+    start: 0.5,
+    duration: 3,
+    motion: { enter: "reveal", enter_duration: 0.42, exit: "fade" },
+  };
+  const plan = resolveContrastRecipe(card, { energy_band: "medium" });
+  assert.equal(plan.recipe_id, "contrast-sequence");
+  assert.equal(plan.layout, "left-right");
+  assert.deepEqual(plan.sides, card.lines);
+  assert.equal(plan.conclusion, card.title);
+  assert.equal(contrastSequenceEnterSpan(card, "medium"), 1.468);
+  assert.equal(cardEnterSpan(card, "medium"), 1.468);
+  assert.equal(resolveContrastRecipe({ ...card, variant: "top-bottom" }).layout, "top-bottom");
+  assert.equal(resolveContrastRecipe({ type: "contrast", lines: ["只有一侧"] }), null);
+
+  const html = renderCardLayer(card, {
+    beat_id: "beat_tradeoff",
+    duration: 4,
+    director: { energy_band: "medium" },
+  });
+  assert.match(html, /is-contrast-sequence/);
+  assert.match(html, /data-contrast-recipe="contrast-sequence"/);
+  assert.match(html, /data-contrast-layout="left-right"/);
+  assert.match(html, /bd-contrast-divider/);
+  assert.match(html, /bd-contrast-accent/);
+  assert.match(html, /bd-contrast-conclusion/);
+
+  const timeline = renderHyperframesTimeline();
+  assert.match(timeline, /contrastRecipe === "contrast-sequence"/);
+  assert.match(timeline, /contrastPreviousDim/);
+  assert.match(timeline, /secondSideAt/);
+  assert.match(timeline, /contrastConclusion/);
+  const css = renderHyperframesStyles({
+    canvas: { width: 1440, height: 1080 },
+    background: "#F4F1EA",
+    visualSystem: resolveVisualSystem(sampleStoryboard()),
+  });
+  assert.match(css, /\.text-card\.is-contrast-sequence/);
+  assert.match(css, /var\(--bd-accent-primary\)/);
+  assert.match(css, /data-contrast-layout="top-bottom"/);
+});
+
+test("incomplete contrast card is a blocking quality issue", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].cards = [{
+    id: "one-sided",
+    type: "contrast",
+    lines: ["只展示 A"],
+    start: 0.5,
+    duration: 1.4,
+  }];
+  const quality = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.equal(quality.blocking, true);
+  assert.ok(quality.issues.some((issue) => issue.code === "contrast_recipe_sides_invalid"));
+});
+
+test("semantic recipe suite registers and renders nine deterministic relation grammars", () => {
+  assert.deepEqual(listSemanticRecipeIds(), [
+    "process-flow", "cause-effect", "converge-center", "diverge-branches", "filter-pass",
+    "hierarchy-expand", "turn-reframe", "quote-emphasis", "question-hold",
+  ]);
+  const cards = [
+    { id: "process", type: "list", variant: "process-flow", title: "流程", lines: ["收集", "筛选", "执行"] },
+    { id: "cause", type: "concept", variant: "cause-effect", title: "因果", lines: ["持续打断", "注意力下降"] },
+    { id: "converge", type: "concept", variant: "converge-center", title: "共同结论", lines: ["数据", "经验", "反馈"] },
+    { id: "diverge", type: "concept", variant: "diverge-branches", title: "时间", lines: ["会议", "消息", "返工"] },
+    { id: "filter", type: "list", variant: "filter-pass", title: "筛选", lines: ["想法 A", "想法 B", "保留 B"] },
+    { id: "hierarchy", type: "list", variant: "hierarchy-expand", title: "系统", lines: ["策略", "流程", "动作"] },
+    { id: "turn", type: "principle", variant: "turn-reframe", title: "真正的转折", lines: ["忙就是高效", "留白才有创造"] },
+    { id: "quote", type: "quote", variant: "quote-emphasis", lines: ["稳定生产", "也要保护创造"] },
+    { id: "question", type: "question", title: "你把时间留给了什么？", lines: [] },
+  ].map((card) => ({ ...card, start: 0.2, duration: 4.5, motion: { enter: "reveal", exit: "fade" } }));
+
+  for (const card of cards) {
+    const plan = resolveSemanticRecipe(card, { energy_band: "medium" });
+    assert.ok(plan, card.id);
+    assert.ok(getSemanticRecipe(plan.recipe_id));
+    assert.ok(semanticRecipeEnterSpan(card, { energy_band: "medium" }) > 0.8);
+    const html = renderCardLayer(card, { beat_id: `beat_${card.id}`, duration: 5, director: { energy_band: "medium" } });
+    assert.match(html, new RegExp(`data-semantic-recipe="${plan.recipe_id}"`));
+    assert.match(html, /data-semantic-item-starts="[\d.,]+"/);
+    assert.match(html, /is-semantic-recipe/);
+    assert.match(html, /data-semantic-item="0"/);
+  }
+  assert.equal(resolveSemanticRecipe({ type: "list", lines: ["一", "二"] }, { visual_job: "process" }).recipe_id, "process-flow");
+  assert.equal(resolveSemanticRecipe({ type: "concept", lines: ["原因", "结果"] }, { visual_job: "cause_effect" }).recipe_id, "cause-effect");
+  assert.equal(resolveSemanticRecipe({ type: "question", title: "为什么？" }, {}).recipe_id, "question-hold");
+
+  const timeline = renderHyperframesTimeline();
+  assert.match(timeline, /semanticRecipe === "converge-center"/);
+  assert.match(timeline, /semanticRecipe === "filter-pass"/);
+  assert.match(timeline, /semanticRecipe === "turn-reframe"/);
+  assert.match(timeline, /semanticRecipe === "question-hold"/);
+  const css = renderHyperframesStyles({
+    canvas: { width: 1440, height: 1080 },
+    background: "#F4F1EA",
+    visualSystem: resolveVisualSystem(sampleStoryboard()),
+  });
+  assert.match(css, /\.bd-process-track/);
+  assert.match(css, /\.bd-filter-gate/);
+  assert.match(css, /\.bd-question-aperture/);
+  assert.match(css, /var\(--bd-accent-primary\)/);
+});
+
+test("invalid semantic recipe structure blocks quality and valid items join keyword audit", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 5;
+  raw.beats[0].end = 5;
+  raw.beats[0].duration = 5;
+  raw.beats[0].text = "数据、经验和反馈最终汇成共同结论。";
+  raw.beats[0].cards = [{
+    id: "converge",
+    type: "concept",
+    variant: "converge-center",
+    lines: ["数据", "经验", "反馈"],
+    start: 0.2,
+    duration: 4.5,
+  }];
+  const invalid = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.equal(invalid.blocking, true);
+  assert.ok(invalid.issues.some((issue) => issue.code === "semantic_recipe_structure_invalid"));
+  raw.beats[0].cards[0].title = "共同结论";
+  const storyboard = hydrateStoryboard(raw);
+  const schedule = semanticRecipeSchedule(storyboard.beats[0].cards[0], storyboard.beats[0].director, storyboard.beats[0]);
+  assert.equal(schedule.item_starts.length, 3);
+  assert.ok(schedule.item_starts[0] < schedule.item_starts[1]);
+  assert.ok(schedule.item_starts[1] < schedule.item_starts[2]);
+  assert.ok(schedule.title_start > schedule.item_starts[2]);
+  const valid = analyzeStoryboardQuality(storyboard);
+  assert.ok(!valid.issues.some((issue) => issue.code === "semantic_recipe_structure_invalid"));
+  const keywords = planKeywordSyncAudit(storyboard);
+  assert.equal(keywords.filter((audit) => audit.target_kind === "semantic-converge-center").length, 2);
+  assert.ok(keywords.some((audit) => audit.target_kind === "conclusion" && audit.text === "共同结论"));
+});
+
+test("theme contract gives prompts and every component skin one semantic palette", () => {
+  const raw = sampleStoryboard();
+  raw.visual_system = {
+    theme_id: "cut-paper-narrative",
+    rationale: "验证主题契约不依赖组件局部色板。",
+  };
+  const storyboard = hydrateStoryboard(raw);
+  const contract = resolveThemeContract(storyboard.visual_system);
+  assert.equal(contract.contract_version, "1");
+  assert.deepEqual(contract.policy, {
+    accent_strategy: "single-primary",
+    accent_usage: "active-focus-and-key-relation-only",
+    semantic_exceptions: ["danger"],
+    natural_recognition_colors: "preserve",
+  });
+  assert.equal(contract.roles.background, "#EFE9DC");
+  assert.equal(contract.roles.surface, "#F8F3E8");
+  assert.equal(contract.roles.ink, "#16212E");
+  assert.equal(contract.roles.structure, "#1D2B3A");
+  assert.equal(contract.roles.accent, "#C4382B");
+  assert.equal(contract.roles.danger, "#B07A22");
+  assert.match(contract.roles.surface_muted, /^#[0-9A-F]{6}$/);
+  assert.match(contract.roles.border, /^#[0-9A-F]{6}$/);
+  assert.match(contract.roles.accent_soft, /^#[0-9A-F]{6}$/);
+
+  const variables = visualSystemToCssVariables(storyboard.visual_system);
+  assert.equal(variables["--bd-canvas"], contract.roles.background);
+  assert.equal(variables["--bd-accent-primary"], contract.roles.accent);
+  assert.equal(variables["--bd-semantic-danger"], contract.roles.danger);
+  assert.equal(variables["--bd-accent"], contract.roles.accent);
+
+  const prompt = compileThemePrompt(storyboard.visual_system);
+  assert.match(prompt, /主强调色 #C4382B/);
+  assert.match(prompt, /全片只使用一个主强调色/);
+  assert.match(prompt, /人物肤色与物体固有识别色可以保留/);
+
+  const css = renderHyperframesStyles({
+    canvas: storyboard.canvas,
+    background: contract.roles.background,
+    visualSystem: storyboard.visual_system,
+  });
+  assert.match(css, /--pc-primary: var\(--bd-accent-primary\)/);
+  assert.match(css, /--pc-card: var\(--bd-surface-role\)/);
+  assert.doesNotMatch(css, /--pc-primary:\s*#[0-9A-F]{6}/i);
+});
+
 test("style recommendation is topic-neutral and resolves theme packs", () => {
   const psychology = recommendStyle("焦虑时，大脑像关不掉的投影仪，把过去反复播放。");
   const technology = recommendStyle("AI 系统通过数据和算法提升团队流程效率，报告显示节省 32%。");
@@ -1055,6 +1850,7 @@ test("dual prompt compiler preserves theme while enforcing mode grammar", () => 
   const enclosed = hydrateStoryboard(raw);
   const enclosedPrompt = buildShotPrompt(enclosed.beats[0], enclosed);
   assert.match(enclosedPrompt, /风格：/);
+  assert.match(enclosedPrompt, /主题色契约：/);
   assert.match(enclosedPrompt, /身份只服从主体与场景明确点名的角色/);
   assert.doesNotMatch(enclosedPrompt, /甲角色|乙角色/);
   assert.match(enclosedPrompt, /纯白 #FFFFFF 背景/);

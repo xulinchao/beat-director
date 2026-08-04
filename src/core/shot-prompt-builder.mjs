@@ -2,6 +2,7 @@ import {
   compileShotBridgePrompt,
   resolveShotBridge,
 } from "./shot-bridge.mjs";
+import { compileThemePrompt } from "../visual-system/theme-contract.mjs";
 
 function text(value) {
   return String(value ?? "").trim();
@@ -21,15 +22,12 @@ function sceneSpecificInstruction(beat, storyboard) {
   return text(legacySubject?.[1] || prompt);
 }
 
-function styleLine(style, mode, colors) {
+function styleLine(style) {
   const language = style.visual_language || {};
   const identityAnchors = list(style.identity_anchors);
-  const palette = mode === "enclosed" && colors.foreground && colors.accent
-    ? `${colors.foreground}/${colors.surface || colors.background}/${colors.accent}`
-    : language.palette_discipline;
   const parts = [
     text(language.short_style_anchor),
-    palette ? `色板 ${text(palette)}` : "",
+    language.palette_discipline ? `色彩纪律 ${text(language.palette_discipline)}` : "",
     language.line_and_shape ? `形状 ${text(language.line_and_shape)}` : "",
     language.texture ? `材质 ${text(language.texture)}` : "",
     language.lighting ? `光照 ${text(language.lighting)}` : "",
@@ -95,14 +93,14 @@ export function buildShotPrompt(beat, storyboard) {
   const director = beat.director || {};
   const spec = director.shot_spec || {};
   const style = storyboard.visual_system || {};
-  const colors = style.tokens?.colors || {};
   const bridge = resolveShotBridge(beat, storyboard);
   const mode = beat.visual_mode || storyboard.mode;
   const visualTask = bridge?.visual_job ? `；视觉任务：${bridge.visual_job}` : "";
   const sceneInstruction = sceneSpecificInstruction(beat, storyboard);
   const forbidden = list(style.asset_generation?.forbidden_motifs);
   const lines = [
-    styleLine(style, mode, colors),
+    styleLine(style),
+    compileThemePrompt(style),
     `主体：${text(spec.subject || director.primary_visual_anchor || beat.scene?.description)}`,
     `动作：${text(spec.subject_motion || beat.visual_event)}`,
     `场景：${text(spec.scene || beat.scene?.description)}`,
@@ -139,6 +137,7 @@ export function validateShotPrompt(beat, storyboard, prompt = buildShotPrompt(be
   }
   if (!style.visual_language?.short_style_anchor) add("prompt_style_anchor_missing", "Prompt 缺少主题短风格锚。", styleSeverity);
   if (!list(style.consistency_anchors).length) add("prompt_consistency_anchor_missing", "Prompt 缺少跨镜一致性锚。", styleSeverity);
+  if (!/主题色契约：/i.test(prompt)) add("prompt_theme_contract_missing", "Prompt 缺少跨图片与组件统一的主题色契约。");
   if (!/主体：/i.test(prompt) || !/动作：/i.test(prompt)) add("prompt_subject_incomplete", "Prompt 缺少主体或可见动作。");
   if (!/禁止图内字幕、标签、水印/i.test(prompt)) add("prompt_text_guard_missing", "Prompt 缺少图内文字禁止项。");
   if (mode === "enclosed" && !/透明 PNG/i.test(prompt)) add("prompt_alpha_contract_missing", "enclosed Prompt 缺少透明 PNG 契约。");

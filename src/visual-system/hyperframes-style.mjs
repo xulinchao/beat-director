@@ -618,6 +618,301 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         border-color: color-mix(in srgb, var(--bd-warning) 54%, transparent);
       }
       .text-card.warning .card-title { color: var(--bd-warning); }
+      .text-card.is-number-recipe {
+        min-height: 232px;
+      }
+      .bd-number-shell {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        min-height: 172px;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .bd-number-label {
+        width: fit-content;
+        margin-bottom: 8px;
+      }
+      .bd-number-row {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        white-space: nowrap;
+      }
+      .bd-number-value {
+        display: inline-block;
+        color: var(--bd-accent-primary);
+        font: 800 var(--bd-display-size)/.92 var(--bd-font-heading);
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.045em;
+        transform-origin: left bottom;
+      }
+      .bd-number-unit {
+        display: inline-block;
+        color: var(--bd-ink-muted);
+        font: 650 var(--bd-body-size)/1 var(--bd-font-body);
+      }
+      .bd-number-progress {
+        position: relative;
+        width: 100%;
+        height: 10px;
+        margin-top: 18px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: var(--bd-accent-soft);
+      }
+      .bd-number-progress-fill {
+        position: absolute;
+        inset: 0;
+        display: block;
+        background: var(--bd-accent-primary);
+        transform-origin: left center;
+      }
+      .bd-number-copy {
+        margin-top: 18px;
+      }
+      .text-card .bd-number-explanation {
+        color: var(--bd-ink-muted);
+        font-family: var(--bd-font-body);
+        font-size: var(--bd-body-size);
+        font-weight: 550;
+      }
+      .text-card.is-number-recipe .card-bar { display: none; }
+      .text-card.is-list-sequence .card-line {
+        transform-origin: left center;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-grid {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        gap: 14px;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-grid.is-left-right {
+        flex-direction: row;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-grid.is-top-bottom {
+        flex-direction: column;
+      }
+      .text-card.is-contrast-sequence .pc-contrast-panel {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid var(--bd-border-role);
+        background: var(--bd-surface-muted);
+        color: var(--bd-ink);
+        transform-origin: center;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-accent {
+        position: absolute;
+        display: block;
+        background: var(--bd-accent-primary);
+      }
+      .text-card.is-contrast-sequence .bd-contrast-grid.is-left-right .bd-contrast-accent {
+        inset: 0 auto 0 0;
+        width: 7px;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-grid.is-top-bottom .bd-contrast-accent {
+        inset: 0 0 auto 0;
+        height: 7px;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-divider {
+        display: block;
+        flex: 0 0 auto;
+        align-self: stretch;
+        background: var(--bd-border-role);
+      }
+      .text-card.is-contrast-sequence .bd-contrast-grid.is-left-right .bd-contrast-divider {
+        width: 2px;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-grid.is-top-bottom .bd-contrast-divider {
+        height: 2px;
+      }
+      .text-card.is-contrast-sequence .bd-contrast-conclusion {
+        display: block;
+        width: fit-content;
+        margin: 16px auto 0;
+        background: var(--bd-accent-soft);
+        color: var(--bd-accent-primary);
+        text-align: center;
+      }
+      .text-card.is-semantic-recipe {
+        min-height: 230px;
+      }
+      .text-card.is-semantic-recipe .card-bar { display: none; }
+      .bd-semantic-shell {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        min-height: 170px;
+        flex-direction: column;
+        justify-content: center;
+        gap: 14px;
+      }
+      .bd-semantic-item {
+        position: relative;
+        display: flex;
+        min-height: 46px;
+        align-items: center;
+        justify-content: center;
+        padding: 9px 14px;
+        border: 1px solid var(--bd-border-role);
+        border-radius: calc(var(--bd-radius) * .72);
+        background: var(--bd-surface-muted);
+        color: var(--bd-ink);
+        font-size: calc(var(--bd-body-size) * .9);
+        text-align: center;
+        transform-origin: center;
+      }
+      .bd-semantic-title,
+      .bd-semantic-center,
+      .bd-hierarchy-root {
+        width: fit-content;
+        margin: 0 auto;
+        color: var(--bd-accent-primary);
+      }
+      .bd-semantic-connector {
+        position: relative;
+        display: block;
+        flex: 0 0 auto;
+        background: var(--bd-border-role);
+        transform-origin: left center;
+      }
+      .bd-semantic-connector.is-path,
+      .bd-semantic-connector.is-trigger {
+        width: 28px;
+        height: 2px;
+      }
+      .bd-semantic-connector.is-path::after,
+      .bd-semantic-connector.is-trigger::after {
+        position: absolute;
+        top: -4px;
+        right: -1px;
+        width: 8px;
+        height: 8px;
+        border-top: 2px solid var(--bd-accent-primary);
+        border-right: 2px solid var(--bd-accent-primary);
+        content: "";
+        transform: rotate(45deg);
+      }
+      .bd-process-track,
+      .bd-causal-grid,
+      .bd-turn-stage {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+      }
+      .bd-process-node { flex: 1 1 0; min-width: 0; }
+      .bd-cause-node,
+      .bd-result-stack { flex: 1 1 0; }
+      .bd-result-stack { display: grid; gap: 8px; }
+      .bd-source-cloud,
+      .bd-branch-grid,
+      .bd-hierarchy-children,
+      .bd-filter-inputs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .bd-filter-inputs { grid-template-columns: 1fr; }
+      .bd-converge-center .is-converge,
+      .bd-diverge-branches .is-diverge,
+      .bd-hierarchy-expand .is-hierarchy {
+        width: 2px;
+        height: 20px;
+        margin: 0 auto;
+        transform-origin: center top;
+      }
+      .bd-converge-center .bd-semantic-center,
+      .bd-filter-output {
+        border-color: var(--bd-accent-primary);
+        background: var(--bd-accent-soft);
+        color: var(--bd-accent-primary);
+      }
+      .bd-filter-pass {
+        display: grid;
+        grid-template-columns: 1fr 54px 1fr;
+        align-items: center;
+      }
+      .bd-filter-pass .bd-semantic-title { grid-column: 1 / -1; }
+      .bd-filter-gate {
+        position: relative;
+        width: 46px;
+        height: 70px;
+        margin: 0 auto;
+        overflow: hidden;
+      }
+      .bd-filter-gate::before,
+      .bd-filter-gate::after {
+        position: absolute;
+        top: 0;
+        width: 34px;
+        height: 54px;
+        border-bottom: 3px solid var(--bd-accent-primary);
+        content: "";
+      }
+      .bd-filter-gate::before { left: -8px; border-right: 3px solid var(--bd-accent-primary); transform: skewY(40deg); }
+      .bd-filter-gate::after { right: -8px; border-left: 3px solid var(--bd-accent-primary); transform: skewY(-40deg); }
+      .bd-filter-output { align-self: center; }
+      .bd-hierarchy-child::before {
+        width: 7px;
+        height: 7px;
+        margin-right: 8px;
+        border-radius: 50%;
+        background: var(--bd-accent-primary);
+        content: "";
+      }
+      .bd-turn-stage { min-height: 118px; }
+      .bd-turn-before,
+      .bd-turn-after { flex: 1 1 0; }
+      .bd-turn-hinge {
+        display: grid;
+        width: 42px;
+        height: 42px;
+        flex: 0 0 42px;
+        place-items: center;
+        border: 1px solid var(--bd-border-role);
+        border-radius: 50%;
+        color: var(--bd-accent-primary);
+        font-style: normal;
+        font-size: 24px;
+      }
+      .bd-quote-emphasis,
+      .bd-question-hold { text-align: center; }
+      .bd-quote-segments { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+      .bd-quote-segment {
+        border: 0;
+        background: transparent;
+        font-family: var(--bd-font-heading);
+        font-size: var(--bd-subheading-size);
+        font-weight: 750;
+      }
+      .bd-quote-emphasis-line {
+        display: block;
+        width: 54%;
+        height: 4px;
+        margin: 4px auto 0;
+        background: var(--bd-accent-primary);
+        transform-origin: center;
+      }
+      .bd-question-aperture {
+        position: absolute;
+        inset: 50% auto auto 50%;
+        width: 132px;
+        height: 132px;
+        border: 2px solid var(--bd-accent-primary);
+        border-radius: 50%;
+        opacity: .24;
+        transform: translate(-50%, -50%);
+      }
+      .bd-question-line {
+        z-index: 1;
+        border: 0;
+        background: transparent;
+        color: var(--bd-ink);
+        font-family: var(--bd-font-heading);
+        font-size: var(--bd-subheading-size);
+        font-weight: 760;
+      }
       .text-card.closing {
         min-height: 148px;
         text-align: center;
@@ -981,22 +1276,21 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
       .card-corner.c2 { top: 11px; right: 11px; border-top: 1px solid; border-right: 1px solid; }
       .card-corner.c3 { bottom: 11px; left: 11px; border-bottom: 1px solid; border-left: 1px solid; }
       .card-corner.c4 { right: 11px; bottom: 11px; border-right: 1px solid; border-bottom: 1px solid; }
-      /* The project card system is a direct video-scale port of the supplied
-         "剪纸卡片体系.html". These local tokens and structures intentionally
-         override the older universal title-chip / underline treatment. */
+      /* Cut-label keeps its authored structures, but its color roles must come
+         from the same theme contract as image prompts and other skins. */
       #root[data-overlay-family="cut-label"] .text-card {
-        --pc-primary: #B83A2E;
-        --pc-primary-foreground: #F7F1E1;
-        --pc-background: #EFE6D1;
-        --pc-foreground: #2B2620;
-        --pc-card: #F7F1E1;
-        --pc-muted: #E0D5BC;
-        --pc-muted-foreground: #6B6358;
-        --pc-border: #C9BC9E;
-        --pc-deep: #1B3A5C;
-        --pc-deep-foreground: #F7F1E1;
-        --pc-gold: #A67C2E;
-        --pc-ink-soft: #4A4239;
+        --pc-primary: var(--bd-accent-primary);
+        --pc-primary-foreground: var(--bd-surface-role);
+        --pc-background: var(--bd-canvas);
+        --pc-foreground: var(--bd-ink);
+        --pc-card: var(--bd-surface-role);
+        --pc-muted: var(--bd-surface-muted);
+        --pc-muted-foreground: var(--bd-ink-muted);
+        --pc-border: var(--bd-border-role);
+        --pc-deep: var(--bd-structure);
+        --pc-deep-foreground: var(--bd-surface-role);
+        --pc-gold: var(--bd-support);
+        --pc-ink-soft: var(--bd-ink-muted);
         min-height: 0;
         padding: 0 !important;
         overflow: hidden;
@@ -1323,6 +1617,47 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         flex: 0 0 auto;
         font-size: 15px;
       }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence {
+        padding: 0 0 18px !important;
+        background: var(--pc-background) !important;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence .pc-contrast-grid {
+        gap: 12px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence[data-contrast-layout="left-right"] .pc-contrast-grid {
+        min-height: 190px;
+        flex-direction: row;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence[data-contrast-layout="top-bottom"] .pc-contrast-grid {
+        min-height: 0;
+        flex-direction: column;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence .pc-contrast-panel,
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence .pc-contrast-panel.left,
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence .pc-contrast-panel.right {
+        min-height: 116px;
+        padding: 24px 28px 24px 34px;
+        border: 1px solid var(--pc-border);
+        background: var(--pc-muted);
+        color: var(--pc-foreground);
+        box-shadow: none;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence[data-contrast-layout="left-right"] .pc-contrast-panel {
+        min-height: 190px;
+        flex-direction: column;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence[data-contrast-layout="top-bottom"] .pc-contrast-panel {
+        flex-direction: row;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence .pc-contrast-index {
+        color: var(--pc-muted-foreground);
+        opacity: 1;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.contrast.is-contrast-sequence .bd-contrast-conclusion {
+        margin-top: 18px;
+        background: color-mix(in srgb, var(--pc-primary) 14%, var(--pc-background));
+        color: var(--pc-primary);
+      }
 
       /* 伍 · 列表：纸面登记册 + 朱红方印，第二行错位。 */
       #root[data-overlay-family="cut-label"] .text-card.list {
@@ -1449,6 +1784,27 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         border-top: 1px solid var(--pc-muted);
         color: var(--pc-muted-foreground);
         font-size: 10px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.is-number-recipe {
+        min-height: 232px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.is-number-recipe .bd-number-shell {
+        min-height: 232px;
+        padding: 28px 30px 26px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.is-number-recipe .bd-number-label {
+        color: var(--pc-deep);
+        font-family: "BD Paper Sans", var(--bd-font-body);
+        font-size: var(--bd-label-size);
+        letter-spacing: .08em;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.is-number-recipe .bd-number-value {
+        color: var(--pc-primary);
+        font-family: "BD Paper Serif", var(--bd-font-heading);
+      }
+      #root[data-overlay-family="cut-label"] .text-card.is-number-recipe .bd-number-unit,
+      #root[data-overlay-family="cut-label"] .text-card.is-number-recipe .bd-number-explanation {
+        color: var(--pc-muted-foreground);
       }
 
       /* 柒 · 原则：深蓝方向牌 + 罗盘章 + 朱红收束线。 */
@@ -1774,6 +2130,46 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         font-size: 72px;
         font-weight: 800;
         line-height: 1.24;
+      }
+
+      /* Semantic recipes own their structure across every component skin. */
+      #root .text-card.is-semantic-recipe {
+        display: block;
+        min-height: 230px;
+        padding: 30px 32px !important;
+        overflow: hidden;
+        border: 1px solid var(--bd-border-role) !important;
+        background: var(--bd-surface) !important;
+        color: var(--bd-ink);
+        text-align: left;
+      }
+      #root .text-card.is-semantic-recipe .card-title {
+        position: relative;
+        inset: auto;
+        display: block;
+        width: fit-content;
+        margin: 0 auto;
+        padding: 4px 10px;
+        border: 0;
+        background: var(--bd-accent-soft);
+        color: var(--bd-accent-primary);
+        clip-path: none;
+        font: 700 var(--bd-label-size)/1.2 var(--bd-font-body);
+        letter-spacing: 0;
+        text-align: center;
+        writing-mode: horizontal-tb;
+      }
+      #root .text-card.is-semantic-recipe .card-line,
+      #root .text-card.is-semantic-recipe .card-line + .card-line {
+        min-width: 0;
+        margin: 0;
+        color: var(--bd-ink);
+        font: 650 calc(var(--bd-body-size) * .9)/1.2 var(--bd-font-heading);
+        white-space: nowrap;
+      }
+      #root .text-card.is-semantic-recipe .bd-semantic-item {
+        display: flex;
+        overflow: hidden;
       }
 
       .effect-layer.glow {

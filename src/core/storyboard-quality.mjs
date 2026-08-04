@@ -17,6 +17,11 @@ import {
   resolveEnergyBand,
 } from "../motion-system/card-motion-table.mjs";
 import { fitCardWidth } from "../components/hyperframes-layers.mjs";
+import { analyzeAttentionRelay } from "../motion-system/attention-relay.mjs";
+import { getNumberRecipe, resolveNumberRecipe } from "../motion-system/number-recipes.mjs";
+import { getListRecipe, resolveListRecipe } from "../motion-system/list-recipes.mjs";
+import { resolveContrastRecipe } from "../motion-system/contrast-recipes.mjs";
+import { getSemanticRecipe, resolveSemanticRecipe, semanticRecipeIntent } from "../motion-system/semantic-recipes.mjs";
 
 function dominantRatio(values) {
   if (!values.length) return 0;
@@ -34,6 +39,8 @@ export function analyzeStoryboardQuality(storyboard) {
     message,
     beat_id: beatId,
   });
+
+  for (const beat of beats) issues.push(...analyzeAttentionRelay(beat));
 
   if (!String(storyboard.canvas_rationale || "").trim()) {
     add("canvas_rationale_missing", "未记录画布比例的选择理由，审核者无法判断尺寸是否来自用户决定。", "error");
@@ -352,6 +359,43 @@ export function analyzeStoryboardQuality(storyboard) {
     const band = resolveEnergyBand(beat.director || {});
     const timing = CARD_BAND_TIMING[band];
     for (const card of cards) {
+      const semanticIntent = semanticRecipeIntent(card, beat.director || {});
+      if (semanticIntent && !resolveSemanticRecipe(card, beat.director || {})) {
+        const recipe = getSemanticRecipe(semanticIntent);
+        add(
+          "semantic_recipe_structure_invalid",
+          `${beat.beat_id}/${card.id}: ${semanticIntent} 需要 ${recipe.min_items}–${recipe.max_items} 个非空 lines${recipe.requires_title ? "和非空 title" : ""}，并使用允许的卡片类型（${recipe.card_types.join("|")}）。请修正文案结构或移除该 variant。`,
+          "error",
+          beat.beat_id,
+        );
+      }
+      const numberVariant = getNumberRecipe("number-reveal").variants.includes(String(card.variant || "").toLowerCase());
+      if (numberVariant && !resolveNumberRecipe(card, beat.director || {})) {
+        add(
+          "number_recipe_value_invalid",
+          `${beat.beat_id}/${card.id}: 已选择数字动画，但第一行不能解析为有限数字。请把指标写成第一行（如 32%、3.5倍），解释放到后续行。`,
+          "error",
+          beat.beat_id,
+        );
+      }
+      const listVariant = getListRecipe("list-sequence").variants.includes(String(card.variant || "").toLowerCase())
+        || card.motion?.enter === "stagger_list";
+      if (listVariant && !resolveListRecipe(card, beat.director || {})) {
+        add(
+          "list_sequence_items_invalid",
+          `${beat.beat_id}/${card.id}: list-sequence 必须是 2–6 个非空 lines。集合列表请移除 sequence variant，长列表请拆 Beat 或先聚类。`,
+          "error",
+          beat.beat_id,
+        );
+      }
+      if (card.type === "contrast" && !resolveContrastRecipe(card, beat.director || {})) {
+        add(
+          "contrast_recipe_sides_invalid",
+          `${beat.beat_id}/${card.id}: 对比卡必须提供恰好两个非空 lines，分别代表 A/B 两侧；不要只展示单侧或把结论塞成第三侧。`,
+          "error",
+          beat.beat_id,
+        );
+      }
       const anchor = card.anchor || (card.occlusion_strategy === "takeover" ? "center" : "right");
       const anchorRatio = {
         left: 0.24,

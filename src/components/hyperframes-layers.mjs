@@ -1,4 +1,11 @@
 import { anchorStyle, cssLength, escapeAttr, layerTiming } from "../core/html-utils.mjs";
+import { resolveNumberRecipe } from "../motion-system/number-recipes.mjs";
+import { resolveListRecipe } from "../motion-system/list-recipes.mjs";
+import { resolveContrastRecipe } from "../motion-system/contrast-recipes.mjs";
+import {
+  resolveSemanticRecipe,
+  semanticRecipeSchedule,
+} from "../motion-system/semantic-recipes.mjs";
 
 /** Opt-in only — auto ①②③ looks cheap on cut-paper teaching cards. */
 const MARK_GLYPHS = Object.freeze(["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"]);
@@ -120,7 +127,7 @@ function defaultCardAnchor(card, _beat = {}) {
   return "right";
 }
 
-function cardStageStyle(anchor, x = 0, y = 0) {
+function cardStageStyle(anchor, x = 0, y = 0, takeover = false) {
   // Side rails align their outer edge to the canvas safe area. Centering a
   // variable-width card around a percentage anchor makes compact cards drift
   // inward and collide with the illustration they are meant to support.
@@ -129,6 +136,15 @@ function cardStageStyle(anchor, x = 0, y = 0) {
   }
   if (anchor === "left") {
     return `left:calc(var(--bd-safe-x) + 84px);top:calc(50% + ${cssLength(y)});translate:0 -50%;`;
+  }
+  if (anchor === "bottom") {
+    // Bottom callouts occupy the lower-right rail above the caption band. A
+    // takeover still owns the center because its scene is deliberately muted.
+    // Keeping this in the renderer avoids rewriting approved storyboards.
+    if (takeover) {
+      return `left:calc(50% + ${cssLength(x)});top:calc(54% + ${cssLength(y)});translate:-50% -50%;`;
+    }
+    return `right:calc(var(--bd-safe-x) - ${cssLength(x)});top:calc(54% + ${cssLength(y)});translate:0 -50%;`;
   }
   return anchorStyle(anchor, x, y);
 }
@@ -197,7 +213,88 @@ function renderPlainLines(card, lines) {
     .join("");
 }
 
-export function renderPaperCutCardContent(card = {}, lines = []) {
+function renderNumberRecipeContent(plan) {
+  const explanation = plan.explanation.map((line, index) => `<div class="card-line bd-number-explanation" data-card-line-index="${index}"><span class="line-text">${escapeAttr(line)}</span></div>`).join("");
+  const label = plan.label ? `<div class="card-title bd-number-label">${escapeAttr(plan.label)}</div>` : "";
+  const unit = plan.unit ? `<span class="bd-number-unit">${escapeAttr(plan.unit)}</span>` : "";
+  const progress = plan.progress_ratio == null
+    ? ""
+    : `<div class="bd-number-progress" data-card-decoration="progress" aria-hidden="true"><i class="bd-number-progress-fill"></i></div>`;
+  return `<div class="bd-number-shell">
+            ${label}
+            <div class="bd-number-row">
+              <span class="bd-number-value">${Number(0).toFixed(plan.decimals)}</span>
+              ${unit}
+            </div>
+            ${progress}
+            ${explanation ? `<div class="bd-number-copy">${explanation}</div>` : ""}
+          </div>`;
+}
+
+function renderContrastRecipeContent(plan) {
+  const panels = plan.sides.map((line, index) => {
+    const side = index === 0 ? "left" : "right";
+    const label = index === 0 ? "甲" : "乙";
+    return `<div class="card-line pc-contrast-panel ${side}" data-card-line-index="${index}" data-contrast-side="${side}">
+              <i class="bd-contrast-accent" data-card-decoration="active-side" aria-hidden="true"></i>
+              <span class="pc-contrast-index">${label}</span>
+              <span class="line-text">${escapeAttr(line)}</span>
+            </div>`;
+  }).join(`<i class="bd-contrast-divider" data-card-decoration="divider" aria-hidden="true"></i>`);
+  const conclusion = plan.conclusion
+    ? `<div class="card-title bd-contrast-conclusion">${escapeAttr(plan.conclusion)}</div>`
+    : "";
+  return `<div class="pc-contrast-grid bd-contrast-grid is-${plan.layout}">${panels}</div>${conclusion}`;
+}
+
+function semanticItem(text, index, className = "") {
+  return `<div class="card-line bd-semantic-item ${className}" data-card-line-index="${index}" data-semantic-item="${index}"><span class="line-text">${escapeAttr(text)}</span></div>`;
+}
+
+function renderSemanticRecipeContent(plan) {
+  const title = plan.title ? `<div class="card-title bd-semantic-title">${escapeAttr(plan.title)}</div>` : "";
+  const connector = (kind = "arrow") => `<i class="bd-semantic-connector is-${kind}" data-semantic-connector="${kind}" aria-hidden="true"></i>`;
+  if (plan.recipe_id === "process-flow") {
+    return `<div class="bd-semantic-shell bd-process-flow">${title}<div class="bd-process-track">${plan.items.map((item, index) => `${index ? connector("path") : ""}${semanticItem(item, index, "bd-process-node")}`).join("")}</div></div>`;
+  }
+  if (plan.recipe_id === "cause-effect") {
+    return `<div class="bd-semantic-shell bd-cause-effect">${title}<div class="bd-causal-grid">${semanticItem(plan.items[0], 0, "bd-cause-node")}${connector("trigger")}<div class="bd-result-stack">${plan.items.slice(1).map((item, index) => semanticItem(item, index + 1, "bd-result-node")).join("")}</div></div></div>`;
+  }
+  if (plan.recipe_id === "converge-center") {
+    const center = plan.title || plan.items.at(-1);
+    const sources = plan.title ? plan.items : plan.items.slice(0, -1);
+    return `<div class="bd-semantic-shell bd-converge-center"><div class="bd-source-cloud">${sources.map((item, index) => semanticItem(item, index, "bd-source-node")).join("")}</div>${connector("converge")}<div class="card-title bd-semantic-center">${escapeAttr(center)}</div></div>`;
+  }
+  if (plan.recipe_id === "diverge-branches") {
+    const source = plan.title || plan.items[0];
+    const branches = plan.title ? plan.items : plan.items.slice(1);
+    return `<div class="bd-semantic-shell bd-diverge-branches"><div class="card-title bd-semantic-center">${escapeAttr(source)}</div>${connector("diverge")}<div class="bd-branch-grid">${branches.map((item, index) => semanticItem(item, index, "bd-branch-node")).join("")}</div></div>`;
+  }
+  if (plan.recipe_id === "filter-pass") {
+    const output = plan.items.at(-1);
+    return `<div class="bd-semantic-shell bd-filter-pass">${title}<div class="bd-filter-inputs">${plan.items.slice(0, -1).map((item, index) => semanticItem(item, index, "bd-filter-input")).join("")}</div><div class="bd-filter-gate" data-semantic-connector="gate" aria-hidden="true"><i></i></div>${semanticItem(output, plan.items.length - 1, "bd-filter-output")}</div>`;
+  }
+  if (plan.recipe_id === "hierarchy-expand") {
+    const root = plan.title || plan.items[0];
+    const children = plan.title ? plan.items : plan.items.slice(1);
+    return `<div class="bd-semantic-shell bd-hierarchy-expand"><div class="card-title bd-hierarchy-root">${escapeAttr(root)}</div>${connector("hierarchy")}<div class="bd-hierarchy-children">${children.map((item, index) => semanticItem(item, index, "bd-hierarchy-child")).join("")}</div></div>`;
+  }
+  if (plan.recipe_id === "turn-reframe") {
+    return `<div class="bd-semantic-shell bd-turn-reframe">${title}<div class="bd-turn-stage">${semanticItem(plan.items[0], 0, "bd-turn-before")}<i class="bd-turn-hinge" data-semantic-connector="turn" aria-hidden="true">↻</i>${semanticItem(plan.items[1], 1, "bd-turn-after")}</div></div>`;
+  }
+  if (plan.recipe_id === "quote-emphasis") {
+    return `<div class="bd-semantic-shell bd-quote-emphasis">${title}<div class="bd-quote-segments">${plan.items.map((item, index) => semanticItem(item, index, "bd-quote-segment")).join("")}</div><i class="bd-quote-emphasis-line" data-semantic-connector="underline" aria-hidden="true"></i></div>`;
+  }
+  return `<div class="bd-semantic-shell bd-question-hold"><i class="bd-question-aperture" data-semantic-connector="aperture" aria-hidden="true"></i>${title}${plan.items.map((item, index) => semanticItem(item, index, "bd-question-line")).join("")}</div>`;
+}
+
+export function renderPaperCutCardContent(card = {}, lines = [], director = {}) {
+  const semanticPlan = resolveSemanticRecipe(card, director);
+  if (semanticPlan) return renderSemanticRecipeContent(semanticPlan);
+  const numberPlan = resolveNumberRecipe(card, director);
+  if (numberPlan) return renderNumberRecipeContent(numberPlan);
+  const contrastPlan = resolveContrastRecipe(card, director);
+  if (contrastPlan) return renderContrastRecipeContent(contrastPlan);
   const type = String(card.type || "concept");
   const titleText = card.title ? escapeAttr(card.title) : "";
   const title = titleText ? `<div class="card-title">${titleText}</div>` : "";
@@ -303,10 +400,26 @@ export function renderCardLayer(card, beat, stage = null, options = {}) {
   const timing = layerTiming(card, beat);
   const lines = Array.isArray(card.lines) ? card.lines : card.text ? [card.text] : [];
   const marked = shouldMarkCardLines(card, lines);
-  const content = renderPaperCutCardContent(card, lines);
+  const numberPlan = resolveNumberRecipe(card, beat.director || {});
+  const listPlan = resolveListRecipe(card, beat.director || {});
+  const contrastPlan = resolveContrastRecipe(card, beat.director || {});
+  const semanticPlan = semanticRecipeSchedule(card, beat.director || {}, beat);
+  const content = renderPaperCutCardContent(card, lines, beat.director || {});
   const directCardTypes = new Set(["concept", "definition", "quote", "contrast", "list", "evidence", "warning", "principle", "closing"]);
-  const width = cssLength(fitCardWidth(card, lines), 360);
-  const widthNumber = fitCardWidth(card, lines);
+  const fittedWidth = fitCardWidth(card, lines);
+  const semanticMinimumWidth = {
+    "process-flow": 560,
+    "cause-effect": 560,
+    "converge-center": 540,
+    "diverge-branches": 540,
+    "filter-pass": 600,
+    "hierarchy-expand": 540,
+    "turn-reframe": 560,
+    "quote-emphasis": 520,
+    "question-hold": 480,
+  }[semanticPlan?.recipe_id] || 0;
+  const widthNumber = Math.max(fittedWidth, semanticMinimumWidth);
+  const width = cssLength(widthNumber, 360);
   const density = resolveCardDensity(card, lines);
   const strategy = card.occlusion_strategy || "orbit";
   const takeover = strategy === "takeover" || stage?.takeover === true;
@@ -321,6 +434,18 @@ export function renderCardLayer(card, beat, stage = null, options = {}) {
   const markAttr = marked ? ` data-card-marked="1"` : "";
   const relayAttr = relay
     ? ` data-card-relay="1" data-card-relay-slot="${Number(stage.slotIndex)}" data-card-relay-count="${Number(stage.slotCount)}"`
+    : "";
+  const numberAttr = numberPlan
+    ? ` data-number-recipe="${numberPlan.recipe_id}" data-number-value="${numberPlan.value}" data-number-decimals="${numberPlan.decimals}" data-number-count-duration="${numberPlan.timing.count_duration}" data-number-unit-delay="${numberPlan.timing.unit_delay}" data-number-settle-duration="${numberPlan.timing.settle_duration}" data-number-progress-ratio="${numberPlan.progress_ratio == null ? "" : numberPlan.progress_ratio}" data-number-progress-duration="${numberPlan.timing.progress_duration}"`
+    : "";
+  const listAttr = listPlan
+    ? ` data-list-recipe="${listPlan.recipe_id}" data-list-item-enter="${listPlan.timing.item_enter}" data-list-item-gap="${listPlan.timing.item_gap}" data-list-previous-dim="${listPlan.timing.previous_dim}"`
+    : "";
+  const contrastAttr = contrastPlan
+    ? ` data-contrast-recipe="${contrastPlan.recipe_id}" data-contrast-layout="${contrastPlan.layout}" data-contrast-divider-enter="${contrastPlan.timing.divider_enter}" data-contrast-side-enter="${contrastPlan.timing.side_enter}" data-contrast-side-gap="${contrastPlan.timing.side_gap}" data-contrast-previous-dim="${contrastPlan.timing.previous_dim}" data-contrast-conclusion-enter="${contrastPlan.timing.conclusion_enter}"`
+    : "";
+  const semanticAttr = semanticPlan
+    ? ` data-semantic-recipe="${semanticPlan.recipe_id}" data-semantic-item-enter="${semanticPlan.timing.item_enter}" data-semantic-item-gap="${semanticPlan.timing.item_gap}" data-semantic-connector-enter="${semanticPlan.timing.connector_enter}" data-semantic-settle="${semanticPlan.timing.settle}" data-semantic-item-starts="${semanticPlan.item_starts.join(",")}" data-semantic-title-start="${semanticPlan.title_start}"`
     : "";
   const paperMotif = resolveCardPaperMotif(card, beat);
   // Ceremonial frame owns the border language; keep corner stamps for rail cards only.
@@ -338,10 +463,14 @@ export function renderCardLayer(card, beat, stage = null, options = {}) {
     marked ? "is-marked" : "",
     takeover ? "is-takeover" : "",
     relay ? "is-relay" : "",
+    numberPlan ? "is-number-recipe" : "",
+    listPlan ? "is-list-sequence" : "",
+    contrastPlan ? "is-contrast-sequence" : "",
+    semanticPlan ? `is-semantic-recipe is-${semanticPlan.recipe_id}` : "",
     frameSrc ? "is-ceremonial" : "",
     `density-${density}`,
   ].filter(Boolean).join(" ");
-  return `        <div id="${escapeAttr(beat.beat_id)}-${escapeAttr(card.id)}" class="${classes}" data-component="${escapeAttr(card.type || "concept")}" data-card-variant="${escapeAttr(card.variant || "default")}" data-card-density="${density}" data-card-width="${Number(widthNumber)}" data-card-motif="${escapeAttr(paperMotif)}" data-layer-kind="card" data-card-anchor="${escapeAttr(anchor)}" data-card-occlusion="${escapeAttr(strategy)}"${markAttr}${relayAttr} data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(card.motion?.enter || "reveal")}" data-layer-enter-duration="${Number(card.motion?.enter_duration ?? 0.4)}" data-layer-enter-ease="${escapeAttr(card.motion?.enter_ease || "power3.out")}" data-layer-stagger="${Number(card.motion?.stagger ?? 0.08)}" data-layer-exit="${escapeAttr(card.motion?.exit || "fade")}" data-layer-exit-duration="${Number(card.motion?.exit_duration ?? 0.24)}" style="${cardStageStyle(anchor, x, y)}width:${width};">
+  return `        <div id="${escapeAttr(beat.beat_id)}-${escapeAttr(card.id)}" class="${classes}" data-component="${escapeAttr(card.type || "concept")}" data-card-variant="${escapeAttr(card.variant || "default")}" data-card-density="${density}" data-card-width="${Number(widthNumber)}" data-card-motif="${escapeAttr(paperMotif)}" data-layer-kind="card" data-card-anchor="${escapeAttr(anchor)}" data-card-occlusion="${escapeAttr(strategy)}"${markAttr}${relayAttr}${numberAttr}${listAttr}${contrastAttr}${semanticAttr} data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(card.motion?.enter || "reveal")}" data-layer-enter-duration="${Number(card.motion?.enter_duration ?? 0.4)}" data-layer-enter-ease="${escapeAttr(card.motion?.enter_ease || "power3.out")}" data-layer-stagger="${Number(card.motion?.stagger ?? 0.08)}" data-layer-exit="${escapeAttr(card.motion?.exit || "fade")}" data-layer-exit-duration="${Number(card.motion?.exit_duration ?? 0.24)}" style="${cardStageStyle(anchor, x, y, takeover)}width:${width};">
           <i class="card-corner c1"></i><i class="card-corner c2"></i><i class="card-corner c3"></i><i class="card-corner c4"></i>
           ${frame}
           ${ornament}

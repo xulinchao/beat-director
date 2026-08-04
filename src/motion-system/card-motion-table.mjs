@@ -1,4 +1,8 @@
 import { ENERGY_BANDS } from "../core/storyboard-contract.mjs";
+import { resolveNumberRecipe } from "./number-recipes.mjs";
+import { listSequenceEnterSpan } from "./list-recipes.mjs";
+import { contrastSequenceEnterSpan } from "./contrast-recipes.mjs";
+import { semanticRecipeEnterSpan } from "./semantic-recipes.mjs";
 
 /**
  * card_type x energy -> card entrance choreography defaults.
@@ -74,6 +78,16 @@ export function cardMotionDefaults(cardType, director = {}) {
 /** Seconds from card entrance start until every element has settled. */
 export function cardEnterSpan(card, band = "medium") {
   const timing = CARD_BAND_TIMING[band] || CARD_BAND_TIMING.medium;
+  const numberPlan = resolveNumberRecipe(card, { energy_band: band });
+  if (numberPlan) {
+    return Number((0.18 + numberPlan.timing.count_duration + numberPlan.timing.settle_duration).toFixed(3));
+  }
+  const semanticSpan = semanticRecipeEnterSpan(card, { energy_band: band });
+  if (semanticSpan != null) return semanticSpan;
+  const listSpan = listSequenceEnterSpan(card, band);
+  if (listSpan != null) return listSpan;
+  const contrastSpan = contrastSequenceEnterSpan(card, band);
+  if (contrastSpan != null) return contrastSpan;
   const motion = card?.motion || {};
   const enter = motion.enter || "reveal";
   const lineCount = Array.isArray(card?.lines) ? card.lines.length : card?.text ? 1 : 0;

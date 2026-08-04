@@ -49,6 +49,13 @@ export function renderHyperframesTimeline() {
         return type === "slap" ? "power4.out" : type === "none" ? "none" : "power3.out";
       }
 
+      function formatMetricValue(value, decimals) {
+        var fixed = Number(value).toFixed(Math.max(0, Math.min(3, decimals)));
+        var parts = fixed.split(".");
+        parts[0] = parts[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",");
+        return parts.join(".");
+      }
+
       clips.forEach(function(clip, index) {
         var renderStart = parseFloat(clip.dataset.start);
         var renderDuration = parseFloat(clip.dataset.duration);
@@ -59,6 +66,15 @@ export function renderHyperframesTimeline() {
         var transitionDuration = parseFloat(clip.dataset.transitionDuration || "0");
         var previous = clips[index - 1];
         var img = clip.querySelector(".primary-scene-motion") || clip.querySelector(".primary-scene");
+        var attentionRelay = { scene: {}, windows: [] };
+        try {
+          attentionRelay = JSON.parse(clip.dataset.attentionRelay || "{}");
+        } catch (_error) {
+          attentionRelay = { scene: {}, windows: [] };
+        }
+        var attentionByDomId = new Map((attentionRelay.windows || []).map(function(window) {
+          return [window.dom_id, window];
+        }));
         var enclosed = clip.classList.contains("enclosed-clip");
         var layoutX = parseFloat(img.dataset.layoutX || "0");
         var layoutY = parseFloat(img.dataset.layoutY || "0");
@@ -78,6 +94,10 @@ export function renderHyperframesTimeline() {
         var exitEase = img.dataset.motionExitEase || "power2.in";
         var handoffEase = img.dataset.motionHandoffEase || "power2.inOut";
         var intensity = Math.max(0, parseFloat(img.dataset.motionIntensity || "0"));
+        if (attentionRelay.scene && attentionRelay.scene.effective_hold) hold = attentionRelay.scene.effective_hold;
+        if (attentionRelay.scene && Number.isFinite(Number(attentionRelay.scene.effective_intensity))) {
+          intensity = Math.max(0, Number(attentionRelay.scene.effective_intensity));
+        }
         var transitionEnd = renderStart + transitionDuration;
 
         tl.set(clip, { opacity: index === 0 ? 1 : 0, xPercent: 0, scale: 1 }, renderStart);
@@ -117,6 +137,10 @@ export function renderHyperframesTimeline() {
         var entranceStart = index > 0 && transitionDuration > 0 ? renderStart : beatStart + enterDelay;
         var availableEntrance = index > 0 && transitionDuration > 0 ? transitionDuration : enterDuration;
         var actualEnterDuration = Math.min(enterDuration, Math.max(0, availableEntrance));
+        if (attentionRelay.scene && Number.isFinite(Number(attentionRelay.scene.effective_enter_end))) {
+          var relayEnterAvailable = beatStart + Number(attentionRelay.scene.effective_enter_end) - entranceStart;
+          actualEnterDuration = Math.min(actualEnterDuration, Math.max(0, relayEnterAvailable));
+        }
         var effectiveEnter = enter;
         if (!enclosed && index > 0 && transitionDuration > 0) {
           if ((transitionType === "push_left" || transitionType === "push_right")
@@ -147,6 +171,7 @@ export function renderHyperframesTimeline() {
         } catch (_error) {
           authoredKeyframes = [];
         }
+        if (attentionRelay.scene && attentionRelay.scene.suppress_keyframes) authoredKeyframes = [];
 
         if (hold === "slow_pan_left") holdVars.x = layoutX - drift;
         else if (hold === "slow_pan_right") holdVars.x = layoutX + drift;
@@ -184,15 +209,21 @@ export function renderHyperframesTimeline() {
         }
 
         clip.querySelectorAll(".support-layer").forEach(function(layer) {
+          var attentionWindow = attentionByDomId.get(layer.id) || null;
+          var attentionStatic = attentionWindow && attentionWindow.mode === "secondary-static";
           var layerStart = beatStart + parseFloat(layer.dataset.layerStart || "0");
           var layerDuration = parseFloat(layer.dataset.layerDuration || Math.max(0.1, beatEnd - layerStart));
           var layerEnd = Math.min(beatEnd, layerStart + Math.max(0.1, layerDuration));
           var layerScale = parseFloat(getComputedStyle(layer).getPropertyValue("--layer-scale") || "1");
           var layerEnter = layer.dataset.layerEnter || "fade";
+          if (attentionStatic) layerEnter = "none";
           var layerExit = layer.dataset.layerExit || "fade";
           var requestedEnterDuration = parseFloat(layer.dataset.layerEnterDuration || "0.4");
           var requestedExitDuration = parseFloat(layer.dataset.layerExitDuration || "0.24");
           var layerEnterDuration = Math.min(requestedEnterDuration, Math.max(0.12, layerEnd - layerStart));
+          if (attentionWindow && attentionWindow.mode === "primary-motion") {
+            layerEnterDuration = Math.min(layerEnterDuration, Math.max(0.01, Number(attentionWindow.end) - Number(attentionWindow.start)));
+          }
           var linesCarryEnter = layerEnter === "rise_lines" || layerEnter === "stagger_list";
           if (linesCarryEnter) layerEnterDuration = Math.min(layerEnterDuration, 0.26);
           var layerExitDuration = layerExit === "fade" ? Math.min(requestedExitDuration, Math.max(0, layerEnd - layerStart - layerEnterDuration)) : 0;
@@ -202,33 +233,69 @@ export function renderHyperframesTimeline() {
 
           tl.fromTo(layer, layerFrom, layerTo, layerStart);
 
-          if (layer.classList.contains("text-card")) {
+          if (attentionWindow
+            && attentionWindow.mode === "primary-motion"
+            && layer.classList.contains("prop-layer")) {
+            var focusOpacity = attentionWindow.scene_state === "deemphasized" ? 0.56 : 0.82;
+            var focusSaturation = attentionWindow.scene_state === "deemphasized" ? 0.62 : 0.78;
+            var focusStart = Math.max(beatStart, layerStart - 0.12);
+            var focusEnd = beatStart + Number(attentionWindow.end);
+            tl.to(img, {
+              opacity: focusOpacity,
+              filter: "saturate(" + focusSaturation + ")",
+              duration: 0.18,
+              ease: "power2.out",
+              overwrite: "auto"
+            }, focusStart);
+            if (attentionWindow.release_scene) {
+              tl.to(img, {
+                opacity: 1,
+                filter: "none",
+                duration: 0.22,
+                ease: "power2.inOut",
+                overwrite: "auto"
+              }, focusEnd);
+            }
+          }
+
+          if (layer.classList.contains("text-card") && !attentionStatic) {
             var strategy = layer.dataset.cardOcclusion || "orbit";
             var anchor = layer.dataset.cardAnchor || "right";
             var handoffStart = Math.max(beatStart, layerStart - 0.16);
             var restoreAt = Math.max(handoffStart, layerEnd - Math.max(0.28, layerExitDuration));
             if (strategy === "handoff_hide") {
               tl.to(img, { opacity: 0.14, scale: 0.9, duration: 0.3, ease: "power2.out", overwrite: "auto" }, handoffStart);
-              tl.to(img, { opacity: 1, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              tl.to(img, { opacity: 1, scale: 1, filter: "none", duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             } else if (strategy === "takeover") {
               // Card owns the stage: scene nearly exits, then returns after the board.
               tl.to(img, { opacity: 0.08, scale: 0.82, duration: 0.36, ease: "power2.out", overwrite: "auto" }, handoffStart);
-              tl.to(img, { opacity: 1, scale: 1, duration: 0.32, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              tl.to(img, { opacity: 1, scale: 1, filter: "none", duration: 0.32, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             } else if (strategy === "deemphasize_scene") {
               tl.to(img, { opacity: 0.48, scale: 0.94, duration: 0.28, ease: "power2.out", overwrite: "auto" }, handoffStart);
-              tl.to(img, { opacity: 1, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              tl.to(img, { opacity: 1, scale: 1, filter: "none", duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             } else if (strategy === "orbit" || strategy === "callout") {
-              // Rail cards temporarily borrow side-stage space; keep the resting
-              // layout centered before/after the card and clear a readable gutter.
+              // Rail cards temporarily borrow stage space; keep the resting
+              // layout centered before/after the card and clear a readable gutter
+              // on the same axis as the authored rail.
               // Card width is compiled server-side, so no render-time DOM measuring
               // is needed and wide cards can yield more stage space safely.
               var orbitCardOnLeft = anchor.indexOf("left") >= 0;
+              var orbitCardOnTop = anchor.indexOf("top") >= 0;
+              var orbitCardIsVertical = orbitCardOnTop;
               var orbitCardWidth = parseFloat(layer.dataset.cardWidth || "480");
               var orbitMagnitude = orbitCardWidth >= 560 ? 270 : orbitCardWidth >= 460 ? 250 : 225;
-              var orbitSceneScale = orbitCardWidth >= 560 ? 0.8 : 0.84;
+              var orbitSceneScale = orbitCardIsVertical ? 0.6 : orbitCardWidth >= 560 ? 0.8 : 0.84;
               var orbitShiftX = orbitCardOnLeft ? orbitMagnitude : -orbitMagnitude;
-              tl.to(img, { x: layoutX + orbitShiftX, scale: orbitSceneScale, duration: 0.32, ease: "power2.out", overwrite: "auto" }, handoffStart);
-              tl.to(img, { x: layoutX, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              var orbitShiftY = orbitCardOnTop ? 320 : 0;
+              tl.to(img, {
+                x: layoutX + (orbitCardIsVertical ? 0 : orbitShiftX),
+                y: layoutY + orbitShiftY,
+                scale: orbitSceneScale,
+                duration: 0.32,
+                ease: "power2.out",
+                overwrite: "auto"
+              }, handoffStart);
+              tl.to(img, { x: layoutX, y: layoutY, scale: 1, filter: "none", duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             } else if (strategy === "shift_scene" || strategy === "split_stage") {
               var cardOnLeft = anchor.indexOf("left") >= 0;
               // Bring rail cards and their scene into one visual group. Split-stage
@@ -236,7 +303,7 @@ export function renderHyperframesTimeline() {
               var shiftMagnitude = strategy === "split_stage" ? 320 : 270;
               var shiftX = cardOnLeft ? shiftMagnitude : -shiftMagnitude;
               tl.to(img, { x: layoutX + shiftX, scale: strategy === "split_stage" ? 0.84 : 0.92, duration: 0.34, ease: "power2.out", overwrite: "auto" }, handoffStart);
-              tl.to(img, { x: layoutX, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              tl.to(img, { x: layoutX, scale: 1, filter: "none", duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             }
             // Relay: previous same-anchor cards soften so the new arrival owns attention.
             if (layer.dataset.cardRelay === "1") {
@@ -270,6 +337,311 @@ export function renderHyperframesTimeline() {
             var stagger = Math.max(0.03, Math.min(0.6, parseFloat(layer.dataset.layerStagger || "0.08")));
             var typeInAt = layerStart + Math.max(0.18, layerEnterDuration * 0.45);
             var structuralLinesOwnEnter = false;
+            var structuralTitleOwnEnter = false;
+            var numberRecipe = layer.dataset.numberRecipe || "";
+            var listRecipe = layer.dataset.listRecipe || "";
+            var contrastRecipe = layer.dataset.contrastRecipe || "";
+            var semanticRecipe = layer.dataset.semanticRecipe || "";
+
+            if (numberRecipe === "number-reveal") {
+              structuralLinesOwnEnter = true;
+              var numberValueNode = layer.querySelector(".bd-number-value");
+              var numberUnit = layer.querySelector(".bd-number-unit");
+              var numberProgress = layer.querySelector(".bd-number-progress-fill");
+              var numberExplanation = layer.querySelectorAll(".bd-number-explanation");
+              var numberTarget = Number(layer.dataset.numberValue || "0");
+              var numberDecimals = parseInt(layer.dataset.numberDecimals || "0", 10);
+              var authoredCountDuration = Math.max(0.08, Number(layer.dataset.numberCountDuration || "0.7"));
+              var authoredSettleDuration = Math.max(0.08, Number(layer.dataset.numberSettleDuration || "0.22"));
+              var numberBudget = attentionWindow && attentionWindow.mode === "primary-motion"
+                ? Math.max(0.18, Number(attentionWindow.end) - Number(attentionWindow.start))
+                : 0.18 + authoredCountDuration + authoredSettleDuration;
+              var numberLead = Math.min(0.18, Math.max(0.08, numberBudget * 0.16));
+              var numberSettleDuration = Math.min(authoredSettleDuration, Math.max(0.08, numberBudget * 0.24));
+              var numberCountDuration = Math.min(authoredCountDuration, Math.max(0.08, numberBudget - numberLead - numberSettleDuration));
+              var numberStart = layerStart + numberLead;
+              var numberEnd = numberStart + numberCountDuration;
+              var numberState = { value: 0 };
+              if (numberValueNode) {
+                tl.set(numberValueNode, { opacity: 1, scale: 1, transformOrigin: "left bottom" }, layerStart);
+                tl.to(numberState, {
+                  value: numberTarget,
+                  duration: numberCountDuration,
+                  ease: "power2.out",
+                  onUpdate: function() {
+                    numberValueNode.textContent = formatMetricValue(numberState.value, numberDecimals);
+                  }
+                }, numberStart);
+                tl.to(numberValueNode, { scale: 1.045, duration: numberSettleDuration * 0.42, ease: "power2.out" }, numberEnd);
+                tl.to(numberValueNode, { scale: 1, duration: numberSettleDuration * 0.58, ease: "power2.inOut" }, numberEnd + numberSettleDuration * 0.42);
+              }
+              if (numberUnit) {
+                var unitDelay = Math.min(numberCountDuration * 0.7, Math.max(0.06, Number(layer.dataset.numberUnitDelay || "0.13")));
+                tl.set(numberUnit, { opacity: 0, y: 12 }, layerStart);
+                tl.to(numberUnit, { opacity: 1, y: 0, duration: 0.24, ease: "power2.out" }, numberStart + unitDelay);
+              }
+              if (numberProgress) {
+                var progressRatio = Math.max(0, Math.min(1, Number(layer.dataset.numberProgressRatio || "0")));
+                var progressDuration = Math.min(numberCountDuration, Math.max(0.08, Number(layer.dataset.numberProgressDuration || String(numberCountDuration))));
+                tl.set(numberProgress, { scaleX: 0, transformOrigin: "left center" }, layerStart);
+                tl.to(numberProgress, { scaleX: progressRatio, duration: progressDuration, ease: "power2.out" }, numberStart);
+              }
+              if (numberExplanation.length) {
+                tl.set(numberExplanation, { opacity: 0, y: 16 }, layerStart);
+                tl.to(numberExplanation, {
+                  opacity: 1,
+                  y: 0,
+                  duration: 0.28,
+                  ease: "power2.out",
+                  stagger: 0
+                }, numberEnd + numberSettleDuration * 0.35);
+              }
+            }
+
+            if (listRecipe === "list-sequence" && lines.length) {
+              structuralLinesOwnEnter = true;
+              var listItemEnter = Math.max(0.12, Number(layer.dataset.listItemEnter || "0.3"));
+              var listItemGap = Math.max(listItemEnter, Number(layer.dataset.listItemGap || "0.5"));
+              var listPreviousDim = Math.max(0.12, Number(layer.dataset.listPreviousDim || "0.22"));
+              var listLead = 0.18;
+              var listBudget = attentionWindow && attentionWindow.mode === "primary-motion"
+                ? Math.max(listItemEnter, Number(attentionWindow.end) - Number(attentionWindow.start) - listLead)
+                : listItemEnter + listItemGap * Math.max(0, lines.length - 1);
+              var listGap = lines.length > 1
+                ? Math.min(listItemGap, Math.max(listItemEnter, (listBudget - listItemEnter) / (lines.length - 1)))
+                : listItemGap;
+              tl.set(lines, { opacity: 0, x: -30, scale: 1, color: "var(--bd-ink-muted)" }, layerStart);
+              lines.forEach(function(line, lineIndex) {
+                var itemAt = layerStart + listLead + lineIndex * listGap;
+                if (lineIndex > 0) {
+                  tl.to(lines[lineIndex - 1], {
+                    opacity: 0.46,
+                    scale: 0.98,
+                    color: "var(--bd-ink-muted)",
+                    duration: listPreviousDim,
+                    ease: "power2.out"
+                  }, itemAt);
+                }
+                tl.to(line, {
+                  opacity: 1,
+                  x: 0,
+                  scale: 1,
+                  color: "var(--bd-accent-primary)",
+                  duration: listItemEnter,
+                  ease: "power3.out"
+                }, itemAt);
+              });
+            }
+
+            if (contrastRecipe === "contrast-sequence" && lines.length === 2) {
+              structuralLinesOwnEnter = true;
+              structuralTitleOwnEnter = true;
+              var contrastLayout = layer.dataset.contrastLayout || "left-right";
+              var contrastDivider = layer.querySelector(".bd-contrast-divider");
+              var contrastConclusion = layer.querySelector(".bd-contrast-conclusion");
+              var contrastAccents = layer.querySelectorAll(".bd-contrast-accent");
+              var contrastDividerEnter = Math.max(0.1, Number(layer.dataset.contrastDividerEnter || "0.24"));
+              var contrastSideEnter = Math.max(0.12, Number(layer.dataset.contrastSideEnter || "0.32"));
+              var authoredContrastGap = Math.max(contrastSideEnter, Number(layer.dataset.contrastSideGap || "0.56"));
+              var contrastPreviousDim = Math.max(0.12, Number(layer.dataset.contrastPreviousDim || "0.22"));
+              var contrastConclusionEnter = Math.max(0.12, Number(layer.dataset.contrastConclusionEnter || "0.26"));
+              var contrastLead = 0.14;
+              var contrastBudget = attentionWindow && attentionWindow.mode === "primary-motion"
+                ? Math.max(contrastSideEnter * 2, Number(attentionWindow.end) - Number(attentionWindow.start) - contrastLead)
+                : authoredContrastGap + contrastSideEnter + contrastDividerEnter * 0.45;
+              var contrastGap = Math.min(authoredContrastGap, Math.max(contrastSideEnter, contrastBudget - contrastSideEnter - contrastDividerEnter * 0.45));
+              var firstSideAt = layerStart + contrastLead + contrastDividerEnter * 0.45;
+              var secondSideAt = firstSideAt + contrastGap;
+              var conclusionAt = secondSideAt + contrastSideEnter + 0.08;
+              var verticalContrast = contrastLayout === "top-bottom";
+              tl.set(lines, {
+                opacity: 0,
+                x: verticalContrast ? 0 : function(lineIndex) { return lineIndex === 0 ? -28 : 28; },
+                y: verticalContrast ? function(lineIndex) { return lineIndex === 0 ? -22 : 22; } : 0,
+                scale: 0.98
+              }, layerStart);
+              if (contrastAccents.length) {
+                tl.set(contrastAccents, {
+                  scaleX: verticalContrast ? 0 : 1,
+                  scaleY: verticalContrast ? 1 : 0,
+                  transformOrigin: verticalContrast ? "left center" : "center top"
+                }, layerStart);
+              }
+              if (contrastDivider) {
+                tl.set(contrastDivider, {
+                  scaleX: verticalContrast ? 0 : 1,
+                  scaleY: verticalContrast ? 1 : 0,
+                  transformOrigin: "center"
+                }, layerStart);
+                tl.to(contrastDivider, {
+                  scaleX: 1,
+                  scaleY: 1,
+                  duration: contrastDividerEnter,
+                  ease: "power2.out"
+                }, layerStart + contrastLead);
+              }
+              if (contrastConclusion) tl.set(contrastConclusion, { opacity: 0, y: 14 }, layerStart);
+              tl.to(lines[0], {
+                opacity: 1,
+                x: 0,
+                y: 0,
+                scale: 1,
+                duration: contrastSideEnter,
+                ease: "power3.out"
+              }, firstSideAt);
+              if (contrastAccents[0]) {
+                tl.to(contrastAccents[0], {
+                  scaleX: 1,
+                  scaleY: 1,
+                  duration: contrastSideEnter,
+                  ease: "power3.out"
+                }, firstSideAt);
+              }
+              tl.to(lines[0], {
+                opacity: 0.58,
+                scale: 0.985,
+                duration: contrastPreviousDim,
+                ease: "power2.out"
+              }, secondSideAt);
+              if (contrastAccents[0]) {
+                tl.to(contrastAccents[0], {
+                  scaleX: verticalContrast ? 0.28 : 1,
+                  scaleY: verticalContrast ? 1 : 0.28,
+                  duration: contrastPreviousDim,
+                  ease: "power2.out"
+                }, secondSideAt);
+              }
+              tl.to(lines[1], {
+                opacity: 1,
+                x: 0,
+                y: 0,
+                scale: 1,
+                duration: contrastSideEnter,
+                ease: "power3.out"
+              }, secondSideAt);
+              if (contrastAccents[1]) {
+                tl.to(contrastAccents[1], {
+                  scaleX: 1,
+                  scaleY: 1,
+                  duration: contrastSideEnter,
+                  ease: "power3.out"
+                }, secondSideAt);
+              }
+              if (contrastConclusion) {
+                tl.to(lines, {
+                  opacity: 0.76,
+                  scale: 0.99,
+                  duration: contrastPreviousDim,
+                  ease: "power2.out"
+                }, conclusionAt);
+                tl.to(contrastConclusion, {
+                  opacity: 1,
+                  y: 0,
+                  duration: contrastConclusionEnter,
+                  ease: "power3.out"
+                }, conclusionAt);
+              }
+            }
+
+            if (semanticRecipe && lines.length) {
+              structuralLinesOwnEnter = true;
+              structuralTitleOwnEnter = true;
+              var semanticItems = layer.querySelectorAll("[data-semantic-item]");
+              var semanticConnectors = layer.querySelectorAll("[data-semantic-connector]");
+              var semanticTitle = layer.querySelector(".bd-semantic-title, .bd-semantic-center, .bd-hierarchy-root");
+              var semanticItemEnter = Math.max(0.12, Number(layer.dataset.semanticItemEnter || "0.3"));
+              var authoredSemanticGap = Math.max(semanticItemEnter, Number(layer.dataset.semanticItemGap || "0.5"));
+              var semanticConnectorEnter = Math.max(0.1, Number(layer.dataset.semanticConnectorEnter || "0.24"));
+              var semanticSettle = Math.max(0.1, Number(layer.dataset.semanticSettle || "0.26"));
+              var semanticLead = 0.16;
+              var semanticBudget = attentionWindow && attentionWindow.mode === "primary-motion"
+                ? Math.max(semanticItemEnter, Number(attentionWindow.end) - Number(attentionWindow.start) - semanticLead)
+                : semanticItemEnter + authoredSemanticGap * Math.max(0, semanticItems.length - 1) + semanticConnectorEnter;
+              var semanticGap = semanticItems.length > 1
+                ? Math.min(authoredSemanticGap, Math.max(semanticItemEnter, (semanticBudget - semanticItemEnter) / (semanticItems.length - 1)))
+                : authoredSemanticGap;
+              var semanticStart = layerStart + semanticLead;
+              var authoredSemanticStarts = String(layer.dataset.semanticItemStarts || "")
+                .split(",")
+                .map(function(value) { return Number(value); });
+              var authoredSemanticTitleStart = Number(layer.dataset.semanticTitleStart);
+              var semanticItemAt = function(index, fallback) {
+                return Number.isFinite(authoredSemanticStarts[index])
+                  ? beatStart + authoredSemanticStarts[index]
+                  : fallback;
+              };
+              var semanticTitleAt = Number.isFinite(authoredSemanticTitleStart)
+                ? beatStart + authoredSemanticTitleStart
+                : semanticStart;
+              tl.set(semanticItems, { opacity: 0, y: 16, scale: 0.98 }, layerStart);
+              if (semanticConnectors.length) tl.set(semanticConnectors, { opacity: 0, scaleX: 0, scaleY: 0 }, layerStart);
+              if (semanticTitle) tl.set(semanticTitle, { opacity: 0, y: 12, scale: 0.98 }, layerStart);
+
+              if (semanticRecipe === "converge-center") {
+                tl.set(semanticItems, {
+                  opacity: 0,
+                  x: function(index) { return index % 2 === 0 ? -28 : 28; },
+                  y: function(index) { return index < 2 ? -12 : 12; },
+                  scale: 0.96
+                }, layerStart);
+                semanticItems.forEach(function(item, itemIndex) {
+                  var itemAt = semanticItemAt(itemIndex, semanticStart + itemIndex * semanticGap);
+                  tl.to(item, { opacity: 1, x: 0, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, itemAt);
+                });
+                if (semanticConnectors[0]) tl.to(semanticConnectors[0], { opacity: 1, scaleX: 1, scaleY: 1, duration: semanticConnectorEnter, ease: "power2.out" }, Math.max(layerStart, semanticTitleAt - semanticConnectorEnter));
+                if (semanticTitle) tl.to(semanticTitle, { opacity: 1, y: 0, scale: 1, duration: semanticSettle, ease: "power3.out" }, semanticTitleAt);
+              } else if (semanticRecipe === "diverge-branches" || semanticRecipe === "hierarchy-expand") {
+                if (semanticTitle) tl.to(semanticTitle, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticTitleAt);
+                var firstBranchAt = semanticItemAt(0, semanticStart + semanticItemEnter + semanticConnectorEnter);
+                if (semanticConnectors[0]) tl.to(semanticConnectors[0], { opacity: 1, scaleX: 1, scaleY: 1, duration: semanticConnectorEnter, ease: "power2.out" }, Math.max(semanticTitleAt, firstBranchAt - semanticConnectorEnter));
+                semanticItems.forEach(function(item, itemIndex) {
+                  tl.to(item, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticItemAt(itemIndex, semanticStart + semanticItemEnter + semanticConnectorEnter + itemIndex * semanticGap));
+                });
+              } else if (semanticRecipe === "filter-pass") {
+                var filterInputs = layer.querySelectorAll(".bd-filter-input");
+                var filterOutput = layer.querySelector(".bd-filter-output");
+                if (semanticTitle) tl.to(semanticTitle, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticTitleAt);
+                filterInputs.forEach(function(item, itemIndex) {
+                  tl.to(item, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticItemAt(itemIndex, semanticStart + itemIndex * semanticGap));
+                });
+                var outputAt = semanticItemAt(semanticItems.length - 1, semanticStart + Math.max(0, filterInputs.length - 1) * semanticGap + semanticItemEnter + semanticConnectorEnter);
+                var gateAt = Math.max(layerStart, outputAt - semanticConnectorEnter);
+                if (semanticConnectors[0]) tl.to(semanticConnectors[0], { opacity: 1, scaleX: 1, scaleY: 1, duration: semanticConnectorEnter, ease: "power2.out" }, gateAt);
+                if (filterInputs.length > 1) tl.to(Array.from(filterInputs).slice(0, -1), { opacity: 0.28, scale: 0.96, duration: semanticSettle, ease: "power2.out", stagger: 0 }, gateAt + semanticConnectorEnter * 0.7);
+                if (filterOutput) tl.to(filterOutput, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, outputAt);
+              } else if (semanticRecipe === "turn-reframe") {
+                var turnBefore = layer.querySelector(".bd-turn-before");
+                var turnAfter = layer.querySelector(".bd-turn-after");
+                var turnHinge = layer.querySelector(".bd-turn-hinge");
+                var beforeAt = semanticItemAt(0, semanticStart);
+                var afterAt = semanticItemAt(1, semanticStart + semanticItemEnter + semanticSettle + semanticConnectorEnter);
+                var hingeAt = Math.max(layerStart, afterAt - semanticConnectorEnter);
+                if (semanticTitle) tl.to(semanticTitle, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticTitleAt);
+                if (turnBefore) tl.to(turnBefore, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, beforeAt);
+                if (turnHinge) tl.to(turnHinge, { opacity: 1, scaleX: 1, scaleY: 1, rotation: 180, duration: semanticConnectorEnter, ease: "power2.inOut" }, hingeAt);
+                if (turnBefore) tl.to(turnBefore, { opacity: 0.42, x: -10, scale: 0.97, duration: semanticSettle, ease: "power2.out" }, hingeAt);
+                if (turnAfter) tl.to(turnAfter, { opacity: 1, x: 0, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, afterAt);
+              } else if (semanticRecipe === "question-hold") {
+                var firstQuestionAt = semanticItemAt(0, semanticStart + semanticConnectorEnter);
+                if (semanticConnectors[0]) tl.to(semanticConnectors[0], { opacity: 0.24, scaleX: 1, scaleY: 1, duration: semanticConnectorEnter, ease: "power2.out" }, Math.max(layerStart, firstQuestionAt - semanticConnectorEnter));
+                if (semanticTitle) tl.to(semanticTitle, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticTitleAt);
+                semanticItems.forEach(function(item, itemIndex) {
+                  tl.to(item, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticItemAt(itemIndex, semanticStart + semanticConnectorEnter + itemIndex * semanticGap));
+                });
+              } else {
+                if (semanticTitle) tl.to(semanticTitle, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, semanticTitleAt);
+                semanticItems.forEach(function(item, itemIndex) {
+                  var itemAt = semanticItemAt(itemIndex, semanticStart + itemIndex * semanticGap);
+                  if (itemIndex > 0 && semanticRecipe !== "quote-emphasis") {
+                    tl.to(semanticItems[itemIndex - 1], { opacity: 0.5, scale: 0.98, duration: semanticSettle, ease: "power2.out" }, itemAt);
+                  }
+                  tl.to(item, { opacity: 1, y: 0, scale: 1, duration: semanticItemEnter, ease: "power3.out" }, itemAt);
+                  if (semanticConnectors[itemIndex]) {
+                    tl.to(semanticConnectors[itemIndex], { opacity: 1, scaleX: 1, scaleY: 1, duration: semanticConnectorEnter, ease: "power2.out" }, itemAt + semanticItemEnter * 0.65);
+                  }
+                });
+              }
+            }
 
             // Only animate parts that already belong to the supplied card system.
             // The offsets are deliberately small so the card keeps its print-design character.
@@ -295,7 +667,7 @@ export function renderHyperframesTimeline() {
                 layerStart + 0.08);
             }
             var contrastPanels = layer.querySelectorAll(".pc-contrast-panel");
-            if (contrastPanels.length) {
+            if (!contrastRecipe && contrastPanels.length) {
               structuralLinesOwnEnter = true;
               var compactContrast = layer.dataset.cardDensity === "compact";
               tl.fromTo(contrastPanels,
@@ -360,13 +732,13 @@ export function renderHyperframesTimeline() {
                 { opacity: 0.82, scale: 1, rotation: 0, duration: 0.38, ease: "back.out(1.5)", stagger: 0.05, immediateRender: false },
                 layerStart + 0.12);
             }
-            if (layerEnter === "rise_lines" && lines.length) {
+            if (!listRecipe && layerEnter === "rise_lines" && lines.length) {
               tl.fromTo(
                 lines,
                 { opacity: 0, y: 26 },
                 { opacity: 1, y: 0, duration: 0.34, ease: "power3.out", stagger: stagger, immediateRender: false },
                 layerStart + 0.18);
-            } else if (layerEnter === "stagger_list" && lines.length) {
+            } else if (!listRecipe && layerEnter === "stagger_list" && lines.length) {
               tl.fromTo(
                 lines,
                 { opacity: 0, x: -30 },
@@ -374,10 +746,10 @@ export function renderHyperframesTimeline() {
                 layerStart + 0.18);
             } else {
               // Shell first (visible empty board), then typography as one group — readable handoff.
-              if (title) tl.set(title, { opacity: 0, y: 18 }, layerStart);
+              if (title && !structuralTitleOwnEnter) tl.set(title, { opacity: 0, y: 18 }, layerStart);
               if (lines.length && !structuralLinesOwnEnter) tl.set(lines, { opacity: 0, y: 28 }, layerStart);
               if (marks.length) tl.set(marks, { opacity: 0, scale: 0.7 }, layerStart);
-              if (title) {
+              if (title && !structuralTitleOwnEnter) {
                 tl.to(title, { opacity: 1, y: 0, duration: 0.32, ease: "power3.out" }, typeInAt);
               }
               if (lines.length && !structuralLinesOwnEnter) {
@@ -387,6 +759,18 @@ export function renderHyperframesTimeline() {
                 tl.to(marks, { opacity: 1, scale: 1, duration: 0.28, ease: "power3.out", stagger: 0.04 }, typeInAt + 0.1);
               }
             }
+          }
+
+          if (attentionWindow && attentionWindow.overlap_resolved) {
+            var forcedSettleAt = beatStart + Number(attentionWindow.end);
+            tl.set(layer, { opacity: 1, x: 0, y: 0, scale: layerScale }, forcedSettleAt);
+            tl.set(layer.querySelectorAll(".card-title, .card-line, .line-mark, [data-card-decoration]"), {
+              opacity: 1,
+              x: 0,
+              y: 0,
+              scale: 1,
+              rotation: 0
+            }, forcedSettleAt);
           }
 
           if (layerExitDuration > 0) {
