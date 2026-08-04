@@ -30,7 +30,7 @@ description: >-
 ## 流水线（门控，勿跳）
 
 ```text
-SRT/音频 → beats.json 初稿 → review/修订循环 → 用户明确 approve → assets → 人眼验图 → build → validate → render → MP4
+SRT/音频 → beats.json 初稿 → review/修订循环 → 用户明确 approve → assets → 人眼验图 → build → validate → validate:visual → render → MP4
 ```
 
 ```powershell
@@ -48,7 +48,7 @@ npm install
 | 资产计划 | `npm run assets:plan` | 检查当前批准方案会生成哪些资产 |
 | 出图 | `npm run assets` | prompt 由 `buildShotPrompt()` 编译 |
 | 图片验收 | 逐张主图 / sequential 单元 | 同一方案不合格可重生成；若改 `beats.json`，回到 review → approve |
-| 组装 | `npm run build` → `validate` → `render` | |
+| 组装 | `npm run build` → `validate` → `validate:visual` → `render` | 先看稳定帧接触表，再承担完整渲染成本 |
 
 `beats.json` 是唯一真源。勿手改 `enclosed-jobs.json` 里的 prompt。批准后修改
 `beats.json` 会使批准失效；不得靠旧 `approval.json` 继续生成或构建。

@@ -54,6 +54,10 @@ export { renderCompositionPlanReport } from "./workflows/composition-plan-report
 export { analyzeStyleSignals, recommendStyle } from "./workflows/style-recommendation.mjs";
 export { renderCardContactSheet } from "./workflows/card-contact-sheet.mjs";
 export {
+  planSceneRestAudit,
+  renderSceneRestContactSheet,
+} from "./workflows/scene-rest-audit.mjs";
+export {
   assessCompositionAdherence,
   inspectImageAsset,
   inspectPng,

@@ -6,6 +6,7 @@ import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
 import { anchorPoint } from "../src/core/html-utils.mjs";
 import { readJson as readStoryboardJson, requireApproval, workspacePaths } from "../src/core/storyboard-io.mjs";
 import { planFirstAppearanceAudit } from "../src/workflows/first-appearance-audit.mjs";
+import { planSceneRestAudit, renderSceneRestContactSheet } from "../src/workflows/scene-rest-audit.mjs";
 
 const root = process.cwd();
 const beatsPath = path.join(root, "storyboard", "beats.json");
@@ -13,6 +14,9 @@ const htmlPath = path.join(root, "index.html");
 const reportPath = path.join(root, "snapshots", "visual-collisions.json");
 const appearanceReportPath = path.join(root, "snapshots", "first-appearance-audit.json");
 let appearanceSnapshotDir = path.join(root, "snapshots", "first-appearance");
+const sceneRestReportPath = path.join(root, "snapshots", "scene-rest-audit.json");
+const sceneRestContactSheetPath = path.join(root, "snapshots", "scene-rest-contact-sheet.png");
+let sceneRestSnapshotDir = path.join(root, "snapshots", "scene-rest");
 const workspace = workspacePaths(root);
 
 const WARN_CARD_PRIMARY_RATIO = 0.08;
@@ -273,6 +277,33 @@ async function captureAppearanceState(page, audit, phase, time) {
   };
 }
 
+async function captureSceneRestFrame(page, snapshot) {
+  await setTimelineTime(page, snapshot.time);
+  const state = await page.evaluate((beatId) => {
+    const clip = document.getElementById(beatId);
+    if (!clip) return { found: false, visible: false };
+    const style = getComputedStyle(clip);
+    const rect = clip.getBoundingClientRect();
+    return {
+      found: true,
+      visible: Number(style.opacity || 0) > 0.01
+        && style.display !== "none"
+        && style.visibility !== "hidden"
+        && rect.width > 0
+        && rect.height > 0,
+      opacity: Number(style.opacity || 0),
+    };
+  }, snapshot.beat_id);
+  const file = path.join(sceneRestSnapshotDir, snapshot.file_name);
+  await page.screenshot({ path: file });
+  return {
+    ...snapshot,
+    status: state.found && state.visible ? "pass" : "fail",
+    snapshot: relativeArtifact(file),
+    ...state,
+  };
+}
+
 function checkSample({ beat, time, boxes, canvas, assetQuality }) {
   const issues = [];
   if (!boxes?.primary?.box) {
@@ -430,9 +461,11 @@ function checkSample({ beat, time, boxes, canvas, assetQuality }) {
 const storyboard = hydrateStoryboard(readStoryboardJson(beatsPath));
 const approvalStatus = requireApproval(root, storyboard);
 appearanceSnapshotDir = path.join(appearanceSnapshotDir, approvalStatus.currentHash.slice(0, 12));
+sceneRestSnapshotDir = path.join(sceneRestSnapshotDir, approvalStatus.currentHash.slice(0, 12));
 const beats = storyboard.beats || [];
 const canvas = storyboard.canvas || { width: 1440, height: 1080 };
 const appearancePlan = planFirstAppearanceAudit(storyboard);
+const sceneRestPlan = planSceneRestAudit(storyboard);
 const assetManifest = readStoryboardJson(workspace.assetManifest);
 const assetQualityByPath = new Map(
   (assetManifest.assets || []).map((asset) => [asset.path, asset.quality || null]),
@@ -448,6 +481,7 @@ const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: canvas.width, height: canvas.height }, deviceScaleFactor: 1 });
 const issues = [];
 const appearanceAudits = [];
+const sceneRestAudits = [];
 
 try {
   await page.goto(pathToFileURL(htmlPath).href);
@@ -463,6 +497,27 @@ try {
         boxes,
         canvas,
         assetQuality: assetQualityByPath.get(beat.scene?.image_file) || null,
+      }));
+    }
+  }
+
+  fs.mkdirSync(sceneRestSnapshotDir, { recursive: true });
+  for (const snapshot of sceneRestPlan) {
+    const captured = await captureSceneRestFrame(page, snapshot);
+    sceneRestAudits.push(captured);
+    if (!captured.found) {
+      issues.push(fail(`${snapshot.beat_id} stable-frame target is missing from rendered HTML`, {
+        code: "scene_rest_target_missing",
+        beat_id: snapshot.beat_id,
+        time: snapshot.time,
+        snapshot: captured.snapshot,
+      }));
+    } else if (!captured.visible) {
+      issues.push(fail(`${snapshot.beat_id} is not visible at its stable-frame sample`, {
+        code: "scene_rest_target_hidden",
+        beat_id: snapshot.beat_id,
+        time: snapshot.time,
+        snapshot: captured.snapshot,
       }));
     }
   }
@@ -502,6 +557,15 @@ try {
       }
     }
   }
+
+  const contactSheetFrames = sceneRestAudits.map((snapshot) => ({
+    ...snapshot,
+    data_url: `data:image/png;base64,${fs.readFileSync(path.join(root, snapshot.snapshot)).toString("base64")}`,
+  }));
+  await page.setViewportSize({ width: 1440, height: 200 });
+  await page.setContent(renderSceneRestContactSheet(contactSheetFrames, canvas));
+  await page.waitForFunction(() => [...document.images].every((image) => image.complete));
+  await page.screenshot({ path: sceneRestContactSheetPath, fullPage: true });
 } finally {
   await browser.close();
 }
@@ -513,11 +577,20 @@ fs.writeFileSync(appearanceReportPath, JSON.stringify({
   audit_count: appearanceAudits.length,
   failure_count: appearanceAudits.filter((audit) => audit.status === "fail").length,
 }, null, 2), "utf8");
+fs.writeFileSync(sceneRestReportPath, JSON.stringify({
+  storyboard_sha256: approvalStatus.currentHash,
+  snapshots: sceneRestAudits,
+  snapshot_count: sceneRestAudits.length,
+  failure_count: sceneRestAudits.filter((snapshot) => snapshot.status === "fail").length,
+  contact_sheet: relativeArtifact(sceneRestContactSheetPath),
+}, null, 2), "utf8");
 fs.writeFileSync(reportPath, JSON.stringify({
   issues,
   warning_count: warningCount,
   failure_count: failureCount,
   first_appearance_audit: relativeArtifact(appearanceReportPath),
+  scene_rest_audit: relativeArtifact(sceneRestReportPath),
+  scene_rest_contact_sheet: relativeArtifact(sceneRestContactSheetPath),
 }, null, 2), "utf8");
 
 if (failureCount) {
@@ -526,4 +599,4 @@ if (failureCount) {
 }
 
 const suffix = warningCount ? `, ${warningCount} warning(s)` : "";
-console.log(`OK visual collision checks for ${beats.length} beats${suffix}; ${appearanceAudits.length} first-appearance pair(s). Reports: ${relativeArtifact(reportPath)}, ${relativeArtifact(appearanceReportPath)}`);
+console.log(`OK visual collision checks for ${beats.length} beats${suffix}; ${sceneRestAudits.length} stable frame(s), ${appearanceAudits.length} first-appearance pair(s). Reports: ${relativeArtifact(reportPath)}, ${relativeArtifact(sceneRestReportPath)}, ${relativeArtifact(appearanceReportPath)}`);

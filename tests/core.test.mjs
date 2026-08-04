@@ -39,6 +39,7 @@ import { visualSystemToCssVariables } from "../src/visual-system/style-bridge.mj
 import { recommendStyle } from "../src/workflows/style-recommendation.mjs";
 import { renderChineseReview } from "../src/workflows/storyboard-review.mjs";
 import { planFirstAppearanceAudit } from "../src/workflows/first-appearance-audit.mjs";
+import { planSceneRestAudit, renderSceneRestContactSheet } from "../src/workflows/scene-rest-audit.mjs";
 import { createEnclosedJobs } from "../src/adapters/enclosed/native-backend.mjs";
 import { ENERGY_BAND_MOTION } from "../src/motion-system/energy-defaults.mjs";
 import {
@@ -503,6 +504,49 @@ test("takeover centers and widens; relay stacks same-anchor cards", () => {
   assert.match(timeline, /orbitCardIsVertical/);
   assert.match(timeline, /orbitShiftY = orbitCardOnTop \? 320 : 0/);
   assert.match(timeline, /x: layoutX, y: layoutY, scale: 1/);
+});
+
+test("scene-rest audit samples settled frames before transitions and honors authored snapshots", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 4;
+  raw.beats[0].end = 2;
+  raw.beats[0].duration = 2;
+  raw.beats[0].cards = [{
+    id: "late-card",
+    type: "concept",
+    lines: ["稳定后检查"],
+    start: 0.8,
+    duration: 1.1,
+  }];
+  raw.beats.push({
+    ...structuredClone(raw.beats[0]),
+    beat_id: "beat_002",
+    start: 2,
+    end: 4,
+    duration: 2,
+    srt_indices: [2],
+    cards: [],
+    transition_in: { type: "crossfade", duration: 0.3 },
+    export: { snapshot_at: 3.25 },
+  });
+  const storyboard = hydrateStoryboard(raw);
+  const plan = planSceneRestAudit(storyboard);
+  assert.equal(plan.length, 2);
+  assert.equal(plan[0].source, "derived");
+  assert.ok(plan[0].time >= 1.2, `expected late card to settle before rest frame, got ${plan[0].time}`);
+  assert.ok(plan[0].time <= 1.667, `expected rest frame before outgoing transition, got ${plan[0].time}`);
+  assert.equal(plan[1].source, "authored");
+  assert.equal(plan[1].time, 3.25);
+  assert.equal(plan[1].frame, Math.round(3.25 * storyboard.canvas.fps));
+  assert.match(plan[0].file_name, /^001-beat_001-rest\.png$/);
+
+  const html = renderSceneRestContactSheet([
+    { ...plan[0], data_url: "data:image/png;base64,AAAA" },
+  ], storyboard.canvas);
+  assert.match(html, /每幕稳定帧/);
+  assert.match(html, /beat_001/);
+  assert.match(html, /data:image\/png;base64,AAAA/);
+  assert.match(html, /grid-template-columns: repeat\(4, 320px\)/);
 });
 
 test("attention relay derives one primary motion window without schema state", () => {

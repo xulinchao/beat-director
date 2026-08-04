@@ -1,11 +1,12 @@
 # BeatDirector 下一版本优化计划
 
-> 状态：实施中；主题色彩契约、注意力接力、数字、列举和对比 Recipe 已完成；下一项为每幕稳定帧与 contact sheet
+> 状态：实施中；主题色彩契约、注意力接力、数字/列举/对比 Recipe、每幕稳定帧与 contact sheet 已完成；下一项为文字溢出与关键词同步检测
 > 范围：微场景模式  
 > Schema：冻结在 `1.1`，本版本不增加核心字段
 > 数字进度：`number-reveal`（数值增长、单位错时、百分比进度、落定强调）已完成；滚轮、位数跃迁和尺度对比待后续独立 Recipe
 > 列举进度：`list-sequence`（逐项出现、当前强调、已讲弱化）已完成；便签贴入、横向接棒和独立卡片堆叠待后续独立 Recipe
 > 对比进度：`contrast-sequence`（左右/上下分区、A/B 接棒、分界建立、当前侧强调、可选结论落定）已完成
+> 审片进度：`validate:visual` 已在单个 Playwright 会话中输出哈希隔离的每幕稳定帧、稳定帧报告和全片 contact sheet
 
 ## 一、已确认的产品目标
 
@@ -343,7 +344,7 @@ storyboard hash
 4. [x] 实现数字动画 Recipe。
 5. [x] 实现列举动画 Recipe。
 6. [x] 实现对比动画 Recipe。
-7. [ ] 保存每幕稳定帧和 contact sheet。
+7. [x] 保存每幕稳定帧和 contact sheet。
 8. [ ] 增加文字溢出与关键词同步检测。
 9. [ ] 增加独立视觉审核包。
 10. [ ] 增加 `carry/transform` 边界审核。
