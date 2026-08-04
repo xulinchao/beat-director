@@ -62,6 +62,10 @@ export {
   renderKeywordContactSheet,
 } from "./workflows/keyword-sync-audit.mjs";
 export {
+  buildVisualReviewPackage,
+  renderVisualReviewInstructions,
+} from "./workflows/visual-review-package.mjs";
+export {
   assessCompositionAdherence,
   inspectImageAsset,
   inspectPng,

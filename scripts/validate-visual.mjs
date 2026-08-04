@@ -8,6 +8,7 @@ import { readJson as readStoryboardJson, requireApproval, workspacePaths } from 
 import { planFirstAppearanceAudit } from "../src/workflows/first-appearance-audit.mjs";
 import { planSceneRestAudit, renderSceneRestContactSheet } from "../src/workflows/scene-rest-audit.mjs";
 import { planKeywordSyncAudit, renderKeywordContactSheet } from "../src/workflows/keyword-sync-audit.mjs";
+import { buildVisualReviewPackage, renderVisualReviewInstructions } from "../src/workflows/visual-review-package.mjs";
 
 const root = process.cwd();
 const beatsPath = path.join(root, "storyboard", "beats.json");
@@ -21,6 +22,8 @@ let sceneRestSnapshotDir = path.join(root, "snapshots", "scene-rest");
 const keywordReportPath = path.join(root, "snapshots", "keyword-sync-audit.json");
 const keywordContactSheetPath = path.join(root, "snapshots", "keyword-contact-sheet.png");
 let keywordSnapshotDir = path.join(root, "snapshots", "keyword-sync");
+const reviewPackagePath = path.join(root, "snapshots", "visual-review-package.json");
+const reviewInstructionsPath = path.join(root, "snapshots", "review-instructions.zh-CN.md");
 const workspace = workspacePaths(root);
 
 const WARN_CARD_PRIMARY_RATIO = 0.08;
@@ -804,7 +807,7 @@ fs.writeFileSync(keywordReportPath, JSON.stringify({
   failure_count: keywordAudits.filter((audit) => audit.status === "fail").length,
   contact_sheet: relativeArtifact(keywordContactSheetPath),
 }, null, 2), "utf8");
-fs.writeFileSync(reportPath, JSON.stringify({
+const technicalReport = {
   issues,
   warning_count: warningCount,
   failure_count: failureCount,
@@ -813,7 +816,29 @@ fs.writeFileSync(reportPath, JSON.stringify({
   scene_rest_contact_sheet: relativeArtifact(sceneRestContactSheetPath),
   keyword_sync_audit: relativeArtifact(keywordReportPath),
   keyword_contact_sheet: relativeArtifact(keywordContactSheetPath),
-}, null, 2), "utf8");
+  visual_review_package: relativeArtifact(reviewPackagePath),
+  review_instructions: relativeArtifact(reviewInstructionsPath),
+};
+fs.writeFileSync(reportPath, JSON.stringify(technicalReport, null, 2), "utf8");
+
+const reviewPackage = buildVisualReviewPackage({
+  storyboard,
+  storyboardHash: approvalStatus.currentHash,
+  sceneRestAudits,
+  keywordAudits,
+  appearanceAudits,
+  technicalIssues: issues,
+  artifacts: {
+    scene_contact_sheet: relativeArtifact(sceneRestContactSheetPath),
+    keyword_contact_sheet: relativeArtifact(keywordContactSheetPath),
+    technical_report: relativeArtifact(reportPath),
+    scene_report: relativeArtifact(sceneRestReportPath),
+    keyword_report: relativeArtifact(keywordReportPath),
+    first_appearance_report: relativeArtifact(appearanceReportPath),
+  },
+});
+fs.writeFileSync(reviewPackagePath, JSON.stringify(reviewPackage, null, 2), "utf8");
+fs.writeFileSync(reviewInstructionsPath, renderVisualReviewInstructions(reviewPackage), "utf8");
 
 if (failureCount) {
   console.error(`FAIL visual validation found ${failureCount} failure(s), ${warningCount} warning(s). Report: ${path.relative(root, reportPath)}`);
@@ -821,4 +846,4 @@ if (failureCount) {
 }
 
 const suffix = warningCount ? `, ${warningCount} warning(s)` : "";
-console.log(`OK visual collision checks for ${beats.length} beats${suffix}; ${sceneRestAudits.length} stable frame(s), ${keywordAudits.length} keyword pair(s), ${appearanceAudits.length} first-appearance pair(s). Reports: ${relativeArtifact(reportPath)}, ${relativeArtifact(sceneRestReportPath)}, ${relativeArtifact(keywordReportPath)}, ${relativeArtifact(appearanceReportPath)}`);
+console.log(`OK visual collision checks for ${beats.length} beats${suffix}; ${sceneRestAudits.length} stable frame(s), ${keywordAudits.length} keyword pair(s), ${appearanceAudits.length} first-appearance pair(s). Review package: ${relativeArtifact(reviewInstructionsPath)}, ${relativeArtifact(reviewPackagePath)}`);

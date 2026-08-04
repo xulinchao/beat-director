@@ -41,6 +41,7 @@ import { renderChineseReview } from "../src/workflows/storyboard-review.mjs";
 import { planFirstAppearanceAudit } from "../src/workflows/first-appearance-audit.mjs";
 import { planSceneRestAudit, renderSceneRestContactSheet } from "../src/workflows/scene-rest-audit.mjs";
 import { planKeywordSyncAudit, renderKeywordContactSheet } from "../src/workflows/keyword-sync-audit.mjs";
+import { buildVisualReviewPackage, renderVisualReviewInstructions } from "../src/workflows/visual-review-package.mjs";
 import { createEnclosedJobs } from "../src/adapters/enclosed/native-backend.mjs";
 import { ENERGY_BAND_MOTION } from "../src/motion-system/energy-defaults.mjs";
 import {
@@ -615,6 +616,45 @@ test("keyword-sync audit derives internal Recipe beats without new Schema fields
   assert.match(html, /再筛选/);
   assert.match(html, /base64,PRE/);
   assert.match(html, /grid-template-columns: repeat\(2, 670px\)/);
+});
+
+test("visual review package gives an independent reviewer evidence and a strict finding contract", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].director.visual_job = "explain";
+  const reviewPackage = buildVisualReviewPackage({
+    storyboard: hydrateStoryboard(raw),
+    storyboardHash: "abc123",
+    sceneRestAudits: [{ beat_id: "beat_001", beat_index: 0, time: 1.2, snapshot: "snapshots/scene-rest/abc/001.png" }],
+    keywordAudits: [{
+      audit_id: "beat_001:card:summary:title:0",
+      beat_id: "beat_001",
+      text: "测试",
+      target_kind: "title",
+      source_time: 0.8,
+      absolute_start: 0.9,
+      source_timing: { basis: "beat-text-character-estimate" },
+      pre: { snapshot: "snapshots/keyword/pre.png" },
+      post: { snapshot: "snapshots/keyword/post.png" },
+    }],
+    appearanceAudits: [{}],
+    technicalIssues: [{ level: "warning", code: "card_overlap" }],
+    artifacts: {
+      scene_contact_sheet: "snapshots/scene-rest-contact-sheet.png",
+      keyword_contact_sheet: "snapshots/keyword-contact-sheet.png",
+      technical_report: "snapshots/visual-collisions.json",
+    },
+  });
+  assert.equal(reviewPackage.package_version, "1.0");
+  assert.equal(reviewPackage.independence_contract.do_not_approve_storyboard, true);
+  assert.equal(reviewPackage.scene_reviews[0].visual_job, "explain");
+  assert.equal(reviewPackage.keyword_reviews[0].timing_basis, "beat-text-character-estimate");
+  assert.ok(reviewPackage.finding_contract.categories.includes("accidental_occlusion"));
+  const markdown = renderVisualReviewInstructions(reviewPackage);
+  assert.match(markdown, /只根据合成后的截图和技术报告/);
+  assert.match(markdown, /不要修改或批准/);
+  assert.match(markdown, /scene-rest-contact-sheet\.png/);
+  assert.match(markdown, /accidental_occlusion/);
+  assert.match(markdown, /合理且有叙事目的的重叠可以保留/);
 });
 
 test("attention relay derives one primary motion window without schema state", () => {

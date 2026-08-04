@@ -1,12 +1,12 @@
 # BeatDirector 下一版本优化计划
 
-> 状态：实施中；主题色彩契约、注意力接力、数字/列举/对比 Recipe、每幕稳定帧、文字溢出与关键词同步检测已完成；下一项为独立视觉审核包
+> 状态：实施中；主题色彩契约、注意力接力、数字/列举/对比 Recipe、每幕稳定帧、文字溢出、关键词同步和独立视觉审核包已完成；下一项为 `carry/transform` 边界审核
 > 范围：微场景模式  
 > Schema：冻结在 `1.1`，本版本不增加核心字段
 > 数字进度：`number-reveal`（数值增长、单位错时、百分比进度、落定强调）已完成；滚轮、位数跃迁和尺度对比待后续独立 Recipe
 > 列举进度：`list-sequence`（逐项出现、当前强调、已讲弱化）已完成；便签贴入、横向接棒和独立卡片堆叠待后续独立 Recipe
 > 对比进度：`contrast-sequence`（左右/上下分区、A/B 接棒、分界建立、当前侧强调、可选结论落定）已完成
-> 审片进度：`validate:visual` 已在单个 Playwright 会话中输出哈希隔离的每幕稳定帧、关键词前后帧、对应报告和 contact sheet，并对真实 DOM 做文字溢出、出界与最小字号检查
+> 审片进度：`validate:visual` 已输出哈希隔离的每幕稳定帧、关键词前后帧、对应报告和 contact sheet，执行真实 DOM 文字检查，并生成可交给独立 Agent 的中文审核契约与证据清单
 
 ## 一、已确认的产品目标
 
@@ -293,10 +293,12 @@ element.scrollHeight > element.clientHeight
 ```text
 scene-contact-sheet.png
 keyword-contact-sheet.png
-transition-contact-sheet.png
 visual-collisions.json
+visual-review-package.json
 review-instructions.zh-CN.md
 ```
+
+`transition-contact-sheet.png` 在下一项 `carry/transform` 边界审核中加入，不为了凑齐文件名提前生成无证据的空图。
 
 独立 Subagent 只看合成结果，检查主视觉、误遮挡、元素可感知性、指向关系、文字可读性、错误边界、水印和每幕叙事任务。
 
@@ -346,7 +348,7 @@ storyboard hash
 6. [x] 实现对比动画 Recipe。
 7. [x] 保存每幕稳定帧和 contact sheet。
 8. [x] 增加文字溢出与关键词同步检测。
-9. [ ] 增加独立视觉审核包。
+9. [x] 增加独立视觉审核包。
 10. [ ] 增加 `carry/transform` 边界审核。
 11. [ ] 增加缓存和只重跑受影响 Beat。
 12. [ ] 最后精简根 Skill 和补充中文渐进文档。

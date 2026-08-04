@@ -16,8 +16,10 @@ snapshots/
 ├─ keyword-sync/<storyboard-hash>/
 │  └─ 关键词出现前/后帧
 ├─ first-appearance-audit.json
-└─ first-appearance/<storyboard-hash>/
-   └─ 支持层出现前/后帧
+├─ first-appearance/<storyboard-hash>/
+│  └─ 支持层出现前/后帧
+├─ visual-review-package.json
+└─ review-instructions.zh-CN.md
 ```
 
 ## 每幕稳定帧
@@ -84,6 +86,21 @@ build
 
 `render` 命令会自动执行视觉校验，但正式出片前仍建议单独运行一次 `validate:visual`，先审接触表再承担完整渲染成本。
 
+## 独立视觉审核包
+
+`visual-review-package.json` 将本次 storyboard hash、逐幕稳定帧、最小叙事目标、关键词前后帧和技术问题合并成一个证据清单。`review-instructions.zh-CN.md` 是可以直接交给独立 Agent 的中文审核契约。
+
+独立审核者只看合成结果和最小叙事目标，不读取生成提示词、实现代码或坐标推导过程。它不能修改或批准 `beats.json`，只返回：
+
+- `pass` 或 `revise`。
+- 明确的 Beat 和可见证据。
+- `blocking`、`major` 或 `minor` 严重度。
+- 最小修改建议。
+
+审核重点包括主锚点、挡脸与误遮挡、关系指向、元素可感知性、文字可读性、图片脏边/水印/错误文字、主题一致性和本幕视觉任务。合理且有叙事目的的重叠不能仅因矩形相交被判错。
+
+当前审核包包含稳定帧和关键词证据；`carry/transform` 的转场边界证据在下一变更集加入。
+
 ## 职责边界
 
 确定性检查负责：
@@ -100,4 +117,4 @@ build
 - 当前焦点是否足够明显。
 - 美术是否统一，镜头是否完成导演任务。
 
-独立视觉审核包和 `carry/transform` 边界帧仍按优化计划逐项进入，不在本阶段混合实现。
+`carry/transform` 边界帧仍按优化计划进入，不在本阶段混合实现。
