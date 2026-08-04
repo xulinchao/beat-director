@@ -678,6 +678,9 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         font-weight: 550;
       }
       .text-card.is-number-recipe .card-bar { display: none; }
+      .text-card.is-list-sequence .card-line {
+        transform-origin: left center;
+      }
       .text-card.closing {
         min-height: 148px;
         text-align: center;

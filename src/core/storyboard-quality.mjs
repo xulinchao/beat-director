@@ -19,6 +19,7 @@ import {
 import { fitCardWidth } from "../components/hyperframes-layers.mjs";
 import { analyzeAttentionRelay } from "../motion-system/attention-relay.mjs";
 import { getNumberRecipe, resolveNumberRecipe } from "../motion-system/number-recipes.mjs";
+import { getListRecipe, resolveListRecipe } from "../motion-system/list-recipes.mjs";
 
 function dominantRatio(values) {
   if (!values.length) return 0;
@@ -361,6 +362,16 @@ export function analyzeStoryboardQuality(storyboard) {
         add(
           "number_recipe_value_invalid",
           `${beat.beat_id}/${card.id}: 已选择数字动画，但第一行不能解析为有限数字。请把指标写成第一行（如 32%、3.5倍），解释放到后续行。`,
+          "error",
+          beat.beat_id,
+        );
+      }
+      const listVariant = getListRecipe("list-sequence").variants.includes(String(card.variant || "").toLowerCase())
+        || card.motion?.enter === "stagger_list";
+      if (listVariant && !resolveListRecipe(card, beat.director || {})) {
+        add(
+          "list_sequence_items_invalid",
+          `${beat.beat_id}/${card.id}: list-sequence 必须是 2–6 个非空 lines。集合列表请移除 sequence variant，长列表请拆 Beat 或先聚类。`,
           "error",
           beat.beat_id,
         );

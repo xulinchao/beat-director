@@ -338,6 +338,7 @@ export function renderHyperframesTimeline() {
             var typeInAt = layerStart + Math.max(0.18, layerEnterDuration * 0.45);
             var structuralLinesOwnEnter = false;
             var numberRecipe = layer.dataset.numberRecipe || "";
+            var listRecipe = layer.dataset.listRecipe || "";
 
             if (numberRecipe === "number-reveal") {
               structuralLinesOwnEnter = true;
@@ -392,6 +393,41 @@ export function renderHyperframesTimeline() {
                   stagger: 0
                 }, numberEnd + numberSettleDuration * 0.35);
               }
+            }
+
+            if (listRecipe === "list-sequence" && lines.length) {
+              structuralLinesOwnEnter = true;
+              var listItemEnter = Math.max(0.12, Number(layer.dataset.listItemEnter || "0.3"));
+              var listItemGap = Math.max(listItemEnter, Number(layer.dataset.listItemGap || "0.5"));
+              var listPreviousDim = Math.max(0.12, Number(layer.dataset.listPreviousDim || "0.22"));
+              var listLead = 0.18;
+              var listBudget = attentionWindow && attentionWindow.mode === "primary-motion"
+                ? Math.max(listItemEnter, Number(attentionWindow.end) - Number(attentionWindow.start) - listLead)
+                : listItemEnter + listItemGap * Math.max(0, lines.length - 1);
+              var listGap = lines.length > 1
+                ? Math.min(listItemGap, Math.max(listItemEnter, (listBudget - listItemEnter) / (lines.length - 1)))
+                : listItemGap;
+              tl.set(lines, { opacity: 0, x: -30, scale: 1, color: "var(--bd-ink-muted)" }, layerStart);
+              lines.forEach(function(line, lineIndex) {
+                var itemAt = layerStart + listLead + lineIndex * listGap;
+                if (lineIndex > 0) {
+                  tl.to(lines[lineIndex - 1], {
+                    opacity: 0.46,
+                    scale: 0.98,
+                    color: "var(--bd-ink-muted)",
+                    duration: listPreviousDim,
+                    ease: "power2.out"
+                  }, itemAt);
+                }
+                tl.to(line, {
+                  opacity: 1,
+                  x: 0,
+                  scale: 1,
+                  color: "var(--bd-accent-primary)",
+                  duration: listItemEnter,
+                  ease: "power3.out"
+                }, itemAt);
+              });
             }
 
             // Only animate parts that already belong to the supplied card system.
@@ -483,13 +519,13 @@ export function renderHyperframesTimeline() {
                 { opacity: 0.82, scale: 1, rotation: 0, duration: 0.38, ease: "back.out(1.5)", stagger: 0.05, immediateRender: false },
                 layerStart + 0.12);
             }
-            if (layerEnter === "rise_lines" && lines.length) {
+            if (!listRecipe && layerEnter === "rise_lines" && lines.length) {
               tl.fromTo(
                 lines,
                 { opacity: 0, y: 26 },
                 { opacity: 1, y: 0, duration: 0.34, ease: "power3.out", stagger: stagger, immediateRender: false },
                 layerStart + 0.18);
-            } else if (layerEnter === "stagger_list" && lines.length) {
+            } else if (!listRecipe && layerEnter === "stagger_list" && lines.length) {
               tl.fromTo(
                 lines,
                 { opacity: 0, x: -30 },

@@ -57,6 +57,13 @@ import {
   resolveNumberRecipe,
 } from "../src/motion-system/number-recipes.mjs";
 import {
+  getListRecipe,
+  listListRecipeIds,
+  listRecipeTiming,
+  listSequenceEnterSpan,
+  resolveListRecipe,
+} from "../src/motion-system/list-recipes.mjs";
+import {
   fitCardWidth,
   shouldMarkCardLines,
   renderCardLayer,
@@ -1310,6 +1317,71 @@ test("invalid explicit number recipe is a blocking quality issue", () => {
   const quality = analyzeStoryboardQuality(hydrateStoryboard(raw));
   assert.equal(quality.blocking, true);
   assert.ok(quality.issues.some((issue) => issue.code === "number_recipe_value_invalid"));
+});
+
+test("list-sequence registry distinguishes stepwise lists from collection lists", () => {
+  assert.deepEqual(listListRecipeIds(), ["list-sequence"]);
+  assert.equal(getListRecipe("list-sequence").max_items, 6);
+  assert.deepEqual(listRecipeTiming("medium"), {
+    item_enter: 0.3,
+    item_gap: 0.5,
+    previous_dim: 0.22,
+    final_hold: 1,
+  });
+  const sequence = {
+    type: "list",
+    variant: "sequence",
+    lines: ["先收集", "再筛选", "最后执行"],
+  };
+  assert.deepEqual(resolveListRecipe(sequence, { energy_band: "medium" }).items, sequence.lines);
+  assert.equal(listSequenceEnterSpan(sequence, "medium"), 1.48);
+  assert.equal(resolveListRecipe({ type: "list", lines: sequence.lines }), null);
+  assert.equal(resolveListRecipe({ type: "list", variant: "sequence", lines: ["只有一项"] }), null);
+  const card = {
+    id: "steps",
+    type: "list",
+    variant: "sequence",
+    title: "三个步骤",
+    lines: sequence.lines,
+    start: 0.6,
+    duration: 3,
+    motion: { enter: "reveal", enter_duration: 0.42, exit: "fade" },
+  };
+  const html = renderCardLayer(card, {
+    beat_id: "beat_steps",
+    duration: 4,
+    director: { energy_band: "medium" },
+  });
+  assert.match(html, /is-list-sequence/);
+  assert.match(html, /data-list-recipe="list-sequence"/);
+  assert.match(html, /data-list-item-gap="0\.5"/);
+  assert.equal(cardEnterSpan(card, "medium"), 1.48);
+  const timeline = renderHyperframesTimeline();
+  assert.match(timeline, /listRecipe === "list-sequence"/);
+  assert.match(timeline, /listPreviousDim/);
+  assert.match(timeline, /color: "var\(--bd-accent-primary\)"/);
+});
+
+test("invalid list-sequence item count blocks quality without changing collection lists", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 5;
+  raw.beats[0].end = 5;
+  raw.beats[0].duration = 5;
+  raw.beats[0].cards = [{
+    id: "too-many",
+    type: "list",
+    variant: "sequence",
+    lines: ["一", "二", "三", "四", "五", "六", "七"],
+    start: 0.5,
+    duration: 4,
+  }];
+  const invalid = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.equal(invalid.blocking, true);
+  assert.ok(invalid.issues.some((issue) => issue.code === "list_sequence_items_invalid"));
+
+  delete raw.beats[0].cards[0].variant;
+  const collection = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.ok(!collection.issues.some((issue) => issue.code === "list_sequence_items_invalid"));
 });
 
 test("theme contract gives prompts and every component skin one semantic palette", () => {

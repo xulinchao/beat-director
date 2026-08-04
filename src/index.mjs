@@ -88,6 +88,14 @@ export {
   resolveNumberRecipe,
 } from "./motion-system/number-recipes.mjs";
 export {
+  LIST_RECIPES,
+  getListRecipe,
+  listListRecipeIds,
+  listRecipeTiming,
+  listSequenceEnterSpan,
+  resolveListRecipe,
+} from "./motion-system/list-recipes.mjs";
+export {
   ENERGY_BAND_MOTION,
   motionDefaultsFromEnergy,
 } from "./motion-system/energy-defaults.mjs";
