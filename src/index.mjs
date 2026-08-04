@@ -66,6 +66,10 @@ export {
   renderVisualReviewInstructions,
 } from "./workflows/visual-review-package.mjs";
 export {
+  planTransitionBoundaryAudit,
+  renderTransitionContactSheet,
+} from "./workflows/transition-boundary-audit.mjs";
+export {
   assessCompositionAdherence,
   inspectImageAsset,
   inspectPng,

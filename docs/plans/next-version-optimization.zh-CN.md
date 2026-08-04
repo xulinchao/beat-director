@@ -1,6 +1,6 @@
 # BeatDirector 下一版本优化计划
 
-> 状态：实施中；主题色彩契约、注意力接力、数字/列举/对比 Recipe、每幕稳定帧、文字溢出、关键词同步和独立视觉审核包已完成；下一项为 `carry/transform` 边界审核
+> 状态：实施中；主题色彩契约、注意力接力、数字/列举/对比 Recipe、稳定帧、关键词同步、独立视觉审核包和 `carry/transform` 边界审核已完成；下一项为增量审片缓存
 > 范围：微场景模式  
 > Schema：冻结在 `1.1`，本版本不增加核心字段
 > 数字进度：`number-reveal`（数值增长、单位错时、百分比进度、落定强调）已完成；滚轮、位数跃迁和尺度对比待后续独立 Recipe
@@ -298,7 +298,7 @@ visual-review-package.json
 review-instructions.zh-CN.md
 ```
 
-`transition-contact-sheet.png` 在下一项 `carry/transform` 边界审核中加入，不为了凑齐文件名提前生成无证据的空图。
+`transition-contact-sheet.png` 只收录声明为 `carry/transform` 的真实边界，不为 `new/none` 生成无意义截图。
 
 独立 Subagent 只看合成结果，检查主视觉、误遮挡、元素可感知性、指向关系、文字可读性、错误边界、水印和每幕叙事任务。
 
@@ -349,7 +349,7 @@ storyboard hash
 7. [x] 保存每幕稳定帧和 contact sheet。
 8. [x] 增加文字溢出与关键词同步检测。
 9. [x] 增加独立视觉审核包。
-10. [ ] 增加 `carry/transform` 边界审核。
+10. [x] 增加 `carry/transform` 边界审核。
 11. [ ] 增加缓存和只重跑受影响 Beat。
 12. [ ] 最后精简根 Skill 和补充中文渐进文档。
 

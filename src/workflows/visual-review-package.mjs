@@ -39,6 +39,7 @@ export function buildVisualReviewPackage({
   storyboardHash,
   sceneRestAudits = [],
   keywordAudits = [],
+  transitionAudits = [],
   appearanceAudits = [],
   technicalIssues = [],
   artifacts = {},
@@ -56,14 +57,17 @@ export function buildVisualReviewPackage({
     artifacts: {
       scene_contact_sheet: artifacts.scene_contact_sheet || null,
       keyword_contact_sheet: artifacts.keyword_contact_sheet || null,
+      transition_contact_sheet: artifacts.transition_contact_sheet || null,
       technical_report: artifacts.technical_report || null,
       scene_report: artifacts.scene_report || null,
       keyword_report: artifacts.keyword_report || null,
+      transition_report: artifacts.transition_report || null,
       first_appearance_report: artifacts.first_appearance_report || null,
     },
     summary: {
       beat_count: sceneRestAudits.length,
       keyword_pair_count: keywordAudits.length,
+      transition_pair_count: transitionAudits.length,
       first_appearance_pair_count: appearanceAudits.length,
       technical_issue_count: technicalIssues.length,
     },
@@ -79,6 +83,16 @@ export function buildVisualReviewPackage({
       pre_frame: audit.pre?.snapshot || null,
       post_frame: audit.post?.snapshot || null,
       checks: ["前帧没有提前泄露", "后帧已经可读", "没有顺带泄露下一项"],
+    })),
+    transition_reviews: transitionAudits.map((audit) => ({
+      audit_id: audit.audit_id,
+      previous_beat_id: audit.previous_beat_id,
+      beat_id: audit.beat_id,
+      continuity: audit.continuity,
+      continuity_note: audit.continuity_note,
+      before_frame: audit.before?.snapshot || null,
+      after_frame: audit.after?.snapshot || null,
+      human_check: audit.human_check,
     })),
     technical_issues: technicalIssues,
     finding_contract: {
@@ -113,7 +127,8 @@ export function renderVisualReviewInstructions(reviewPackage) {
 1. 先看全片稳定帧：\`${markdownValue(artifacts.scene_contact_sheet)}\`。
 2. 再按下表逐幕查看原始稳定帧。
 3. 查看关键词前后帧：\`${markdownValue(artifacts.keyword_contact_sheet)}\`。
-4. 最后看技术报告：\`${markdownValue(artifacts.technical_report)}\`；不要因为技术检测通过就默认视觉审核通过。
+4. 查看 carry / transform 边界帧：\`${markdownValue(artifacts.transition_contact_sheet)}\`。
+5. 最后看技术报告：\`${markdownValue(artifacts.technical_report)}\`；不要因为技术检测通过就默认视觉审核通过。
 
 ## 逐幕目标
 
@@ -131,6 +146,7 @@ ${sceneRows || "| — | — | — | — | — |"}
 - 图片是否有水印、错误文字、透明脏边、裁切错误或明显生成瑕疵。
 - 主题色是否克制统一，强调色是否属于当前焦点。
 - 每幕最终构图是否完成表格中的叙事意图和视觉任务。
+- carry 是否保留可辨认骨架；transform 是否出现可见变化，而非两个无关画面的淡化。
 
 合理且有叙事目的的重叠可以保留；不要仅凭矩形相交就判错。
 

@@ -42,6 +42,7 @@ import { planFirstAppearanceAudit } from "../src/workflows/first-appearance-audi
 import { planSceneRestAudit, renderSceneRestContactSheet } from "../src/workflows/scene-rest-audit.mjs";
 import { planKeywordSyncAudit, renderKeywordContactSheet } from "../src/workflows/keyword-sync-audit.mjs";
 import { buildVisualReviewPackage, renderVisualReviewInstructions } from "../src/workflows/visual-review-package.mjs";
+import { planTransitionBoundaryAudit, renderTransitionContactSheet } from "../src/workflows/transition-boundary-audit.mjs";
 import { createEnclosedJobs } from "../src/adapters/enclosed/native-backend.mjs";
 import { ENERGY_BAND_MOTION } from "../src/motion-system/energy-defaults.mjs";
 import {
@@ -549,6 +550,40 @@ test("scene-rest audit samples settled frames before transitions and honors auth
   assert.match(html, /beat_001/);
   assert.match(html, /data:image\/png;base64,AAAA/);
   assert.match(html, /grid-template-columns: repeat\(4, 320px\)/);
+});
+
+test("transition-boundary audit samples only carry and transform cuts", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 6;
+  const template = raw.beats[0];
+  raw.beats = [0, 2, 4].map((start, index) => ({
+    ...structuredClone(template),
+    beat_id: `beat_00${index + 1}`,
+    start,
+    end: start + 2,
+    duration: 2,
+    director: {
+      ...structuredClone(template.director),
+      continuity: index === 0 ? "none" : index === 1 ? "carry" : "transform",
+      continuity_note: index === 1 ? "保留桌面骨架" : "便签变成路径",
+    },
+    transition_in: index === 0 ? { type: "none", duration: 0 } : { type: "crossfade", duration: 0.3 },
+  }));
+  const plan = planTransitionBoundaryAudit(hydrateStoryboard(raw));
+  assert.equal(plan.length, 2);
+  assert.equal(plan[0].continuity, "carry");
+  assert.equal(plan[1].continuity, "transform");
+  assert.ok(plan[0].before_time < plan[0].boundary_time);
+  assert.ok(plan[0].after_time > plan[0].boundary_time);
+  assert.match(plan[1].human_check, /可见变化/);
+  const html = renderTransitionContactSheet([{
+    ...plan[0],
+    before: { data_url: "data:image/png;base64,BEFORE" },
+    after: { data_url: "data:image/png;base64,AFTER" },
+  }], raw.canvas);
+  assert.match(html, /carry \/ transform 转场边界/);
+  assert.match(html, /保留桌面骨架/);
+  assert.match(html, /base64,BEFORE/);
 });
 
 test("keyword-sync audit derives internal Recipe beats without new Schema fields", () => {

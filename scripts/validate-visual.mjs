@@ -9,6 +9,7 @@ import { planFirstAppearanceAudit } from "../src/workflows/first-appearance-audi
 import { planSceneRestAudit, renderSceneRestContactSheet } from "../src/workflows/scene-rest-audit.mjs";
 import { planKeywordSyncAudit, renderKeywordContactSheet } from "../src/workflows/keyword-sync-audit.mjs";
 import { buildVisualReviewPackage, renderVisualReviewInstructions } from "../src/workflows/visual-review-package.mjs";
+import { planTransitionBoundaryAudit, renderTransitionContactSheet } from "../src/workflows/transition-boundary-audit.mjs";
 
 const root = process.cwd();
 const beatsPath = path.join(root, "storyboard", "beats.json");
@@ -24,6 +25,9 @@ const keywordContactSheetPath = path.join(root, "snapshots", "keyword-contact-sh
 let keywordSnapshotDir = path.join(root, "snapshots", "keyword-sync");
 const reviewPackagePath = path.join(root, "snapshots", "visual-review-package.json");
 const reviewInstructionsPath = path.join(root, "snapshots", "review-instructions.zh-CN.md");
+const transitionReportPath = path.join(root, "snapshots", "transition-boundary-audit.json");
+const transitionContactSheetPath = path.join(root, "snapshots", "transition-contact-sheet.png");
+let transitionSnapshotDir = path.join(root, "snapshots", "transition-boundary");
 const workspace = workspacePaths(root);
 
 const WARN_CARD_PRIMARY_RATIO = 0.08;
@@ -309,6 +313,38 @@ async function captureSceneRestFrame(page, snapshot) {
     status: state.found && state.visible ? "pass" : "fail",
     snapshot: relativeArtifact(file),
     ...state,
+  };
+}
+
+async function inspectBeatVisibility(page, beatId) {
+  return page.evaluate((id) => {
+    const clip = document.getElementById(id);
+    if (!clip) return { found: false, visible: false, opacity: 0 };
+    const style = getComputedStyle(clip);
+    const rect = clip.getBoundingClientRect();
+    const opacity = Number(style.opacity || 0);
+    return {
+      found: true,
+      visible: opacity > 0.01 && style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0,
+      opacity: Math.round(opacity * 1000) / 1000,
+    };
+  }, beatId);
+}
+
+async function captureTransitionBoundary(page, audit) {
+  await setTimelineTime(page, audit.before_time);
+  const previousBefore = await inspectBeatVisibility(page, audit.previous_beat_id);
+  const beforeFile = path.join(transitionSnapshotDir, audit.before_file);
+  await page.screenshot({ path: beforeFile });
+  await setTimelineTime(page, audit.after_time);
+  const currentAfter = await inspectBeatVisibility(page, audit.beat_id);
+  const afterFile = path.join(transitionSnapshotDir, audit.after_file);
+  await page.screenshot({ path: afterFile });
+  return {
+    ...audit,
+    status: previousBefore.visible && currentAfter.visible ? "pass" : "fail",
+    before: { ...previousBefore, snapshot: relativeArtifact(beforeFile) },
+    after: { ...currentAfter, snapshot: relativeArtifact(afterFile) },
   };
 }
 
@@ -603,11 +639,13 @@ const approvalStatus = requireApproval(root, storyboard);
 appearanceSnapshotDir = path.join(appearanceSnapshotDir, approvalStatus.currentHash.slice(0, 12));
 sceneRestSnapshotDir = path.join(sceneRestSnapshotDir, approvalStatus.currentHash.slice(0, 12));
 keywordSnapshotDir = path.join(keywordSnapshotDir, approvalStatus.currentHash.slice(0, 12));
+transitionSnapshotDir = path.join(transitionSnapshotDir, approvalStatus.currentHash.slice(0, 12));
 const beats = storyboard.beats || [];
 const canvas = storyboard.canvas || { width: 1440, height: 1080 };
 const appearancePlan = planFirstAppearanceAudit(storyboard);
 const sceneRestPlan = planSceneRestAudit(storyboard);
 const keywordPlan = planKeywordSyncAudit(storyboard);
+const transitionPlan = planTransitionBoundaryAudit(storyboard);
 const assetManifest = readStoryboardJson(workspace.assetManifest);
 const assetQualityByPath = new Map(
   (assetManifest.assets || []).map((asset) => [asset.path, asset.quality || null]),
@@ -625,6 +663,7 @@ const issues = [];
 const appearanceAudits = [];
 const sceneRestAudits = [];
 const keywordAudits = [];
+const transitionAudits = [];
 
 try {
   await page.goto(pathToFileURL(htmlPath).href);
@@ -662,6 +701,27 @@ try {
         beat_id: snapshot.beat_id,
         time: snapshot.time,
         snapshot: captured.snapshot,
+      }));
+    }
+  }
+
+  fs.mkdirSync(transitionSnapshotDir, { recursive: true });
+  for (const audit of transitionPlan) {
+    const captured = await captureTransitionBoundary(page, audit);
+    transitionAudits.push(captured);
+    if (!captured.before.found || !captured.after.found) {
+      issues.push(fail(`${audit.audit_id} transition boundary target is missing`, {
+        code: "transition_boundary_target_missing",
+        audit_id: audit.audit_id,
+        before: captured.before,
+        after: captured.after,
+      }));
+    } else if (!captured.before.visible || !captured.after.visible) {
+      issues.push(fail(`${audit.audit_id} transition boundary does not preserve visible before/after evidence`, {
+        code: "transition_boundary_visibility_failed",
+        audit_id: audit.audit_id,
+        before: captured.before,
+        after: captured.after,
       }));
     }
   }
@@ -773,6 +833,22 @@ try {
   await page.waitForFunction(() => [...document.images].every((image) => image.complete));
   await page.screenshot({ path: keywordContactSheetPath, fullPage: true });
 
+  const transitionContactFrames = transitionAudits.map((audit) => ({
+    ...audit,
+    before: {
+      ...audit.before,
+      data_url: `data:image/png;base64,${fs.readFileSync(path.join(root, audit.before.snapshot)).toString("base64")}`,
+    },
+    after: {
+      ...audit.after,
+      data_url: `data:image/png;base64,${fs.readFileSync(path.join(root, audit.after.snapshot)).toString("base64")}`,
+    },
+  }));
+  await page.setViewportSize({ width: 1440, height: 200 });
+  await page.setContent(renderTransitionContactSheet(transitionContactFrames, canvas));
+  await page.waitForFunction(() => [...document.images].every((image) => image.complete));
+  await page.screenshot({ path: transitionContactSheetPath, fullPage: true });
+
   const contactSheetFrames = sceneRestAudits.map((snapshot) => ({
     ...snapshot,
     data_url: `data:image/png;base64,${fs.readFileSync(path.join(root, snapshot.snapshot)).toString("base64")}`,
@@ -807,6 +883,13 @@ fs.writeFileSync(keywordReportPath, JSON.stringify({
   failure_count: keywordAudits.filter((audit) => audit.status === "fail").length,
   contact_sheet: relativeArtifact(keywordContactSheetPath),
 }, null, 2), "utf8");
+fs.writeFileSync(transitionReportPath, JSON.stringify({
+  storyboard_sha256: approvalStatus.currentHash,
+  audits: transitionAudits,
+  audit_count: transitionAudits.length,
+  failure_count: transitionAudits.filter((audit) => audit.status === "fail").length,
+  contact_sheet: relativeArtifact(transitionContactSheetPath),
+}, null, 2), "utf8");
 const technicalReport = {
   issues,
   warning_count: warningCount,
@@ -816,6 +899,8 @@ const technicalReport = {
   scene_rest_contact_sheet: relativeArtifact(sceneRestContactSheetPath),
   keyword_sync_audit: relativeArtifact(keywordReportPath),
   keyword_contact_sheet: relativeArtifact(keywordContactSheetPath),
+  transition_boundary_audit: relativeArtifact(transitionReportPath),
+  transition_contact_sheet: relativeArtifact(transitionContactSheetPath),
   visual_review_package: relativeArtifact(reviewPackagePath),
   review_instructions: relativeArtifact(reviewInstructionsPath),
 };
@@ -826,14 +911,17 @@ const reviewPackage = buildVisualReviewPackage({
   storyboardHash: approvalStatus.currentHash,
   sceneRestAudits,
   keywordAudits,
+  transitionAudits,
   appearanceAudits,
   technicalIssues: issues,
   artifacts: {
     scene_contact_sheet: relativeArtifact(sceneRestContactSheetPath),
     keyword_contact_sheet: relativeArtifact(keywordContactSheetPath),
+    transition_contact_sheet: relativeArtifact(transitionContactSheetPath),
     technical_report: relativeArtifact(reportPath),
     scene_report: relativeArtifact(sceneRestReportPath),
     keyword_report: relativeArtifact(keywordReportPath),
+    transition_report: relativeArtifact(transitionReportPath),
     first_appearance_report: relativeArtifact(appearanceReportPath),
   },
 });
@@ -846,4 +934,4 @@ if (failureCount) {
 }
 
 const suffix = warningCount ? `, ${warningCount} warning(s)` : "";
-console.log(`OK visual collision checks for ${beats.length} beats${suffix}; ${sceneRestAudits.length} stable frame(s), ${keywordAudits.length} keyword pair(s), ${appearanceAudits.length} first-appearance pair(s). Review package: ${relativeArtifact(reviewInstructionsPath)}, ${relativeArtifact(reviewPackagePath)}`);
+console.log(`OK visual collision checks for ${beats.length} beats${suffix}; ${sceneRestAudits.length} stable frame(s), ${keywordAudits.length} keyword pair(s), ${transitionAudits.length} transition pair(s), ${appearanceAudits.length} first-appearance pair(s). Review package: ${relativeArtifact(reviewInstructionsPath)}, ${relativeArtifact(reviewPackagePath)}`);

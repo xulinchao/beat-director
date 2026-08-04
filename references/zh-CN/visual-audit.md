@@ -15,6 +15,10 @@ snapshots/
 ├─ keyword-contact-sheet.png
 ├─ keyword-sync/<storyboard-hash>/
 │  └─ 关键词出现前/后帧
+├─ transition-boundary-audit.json
+├─ transition-contact-sheet.png
+├─ transition-boundary/<storyboard-hash>/
+│  └─ carry / transform 边界前后帧
 ├─ first-appearance-audit.json
 ├─ first-appearance/<storyboard-hash>/
 │  └─ 支持层出现前/后帧
@@ -61,6 +65,17 @@ snapshots/
 
 `keyword-contact-sheet.png` 将每个关键词的前后帧并排显示，同时标明口播估时与动画时间，供人眼判断估时误差和语义改写是否合理。
 
+## carry / transform 转场边界
+
+验证器只为 `director.continuity` 等于 `carry` 或 `transform` 的切点生成边界证据：
+
+- 边界前帧：上一 Beat 仍可见。
+- 边界后帧：下一 Beat 已进入可见状态。
+- `carry` 由人眼确认角色、道具、场所或图示骨架仍可辨认。
+- `transform` 由人眼确认同一骨架发生可见变化，而不是两个无关画面的淡化。
+
+数学检测只保证前后证据存在且对应 Beat 可见；是否真的“同一对象延续/变化”必须查看 `transition-contact-sheet.png`。
+
 ## 文字边界与可读性
 
 稳定帧和关键词后帧会读取真实 DOM 尺寸：
@@ -79,6 +94,7 @@ build
 → validate:visual
 → 人眼查看 scene-rest-contact-sheet.png
 → 人眼查看 keyword-contact-sheet.png
+→ 人眼查看 transition-contact-sheet.png
 → 修正受影响 Beat
 → 重新 review / approve（若 beats.json 改动）
 → render
@@ -99,7 +115,7 @@ build
 
 审核重点包括主锚点、挡脸与误遮挡、关系指向、元素可感知性、文字可读性、图片脏边/水印/错误文字、主题一致性和本幕视觉任务。合理且有叙事目的的重叠不能仅因矩形相交被判错。
 
-当前审核包包含稳定帧和关键词证据；`carry/transform` 的转场边界证据在下一变更集加入。
+审核包同时包含稳定帧、关键词证据和 `carry/transform` 转场边界证据。
 
 ## 职责边界
 
@@ -108,6 +124,7 @@ build
 - Beat 在采样时间是否正确可见。
 - 元素出界、文字溢出、字幕安全区、异常碰撞和首次出现时序。
 - 可精确匹配关键词的口播估时与动画前后状态。
+- `carry/transform` 边界前后 Beat 是否具有可见证据。
 - 稳定帧与审片接触表是否完整生成。
 
 人眼负责：
@@ -117,4 +134,4 @@ build
 - 当前焦点是否足够明显。
 - 美术是否统一，镜头是否完成导演任务。
 
-`carry/transform` 边界帧仍按优化计划进入，不在本阶段混合实现。
+数学检测不能判断两个生成图中的角色是否真正同一；连续性语义仍由独立视觉审核确认。

@@ -55,6 +55,8 @@ function storyboard(projectId, mode) {
       shot_intent: index === 0 ? "立即建立动作" : "让结果清楚",
       narrative_role: index === 0 ? "hook" : "payoff",
       information_role: index === 0 ? "setup" : "explain",
+      continuity: index === 0 ? "none" : "carry",
+      continuity_note: index === 0 ? "冷开场" : "同一只信封从展示延续到打开",
       hero_moment: index === 0,
       focus_transition: index === 0 ? "reveal" : "switch",
       ...(index === 0 ? {
