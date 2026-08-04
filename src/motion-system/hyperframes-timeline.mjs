@@ -49,6 +49,13 @@ export function renderHyperframesTimeline() {
         return type === "slap" ? "power4.out" : type === "none" ? "none" : "power3.out";
       }
 
+      function formatMetricValue(value, decimals) {
+        var fixed = Number(value).toFixed(Math.max(0, Math.min(3, decimals)));
+        var parts = fixed.split(".");
+        parts[0] = parts[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",");
+        return parts.join(".");
+      }
+
       clips.forEach(function(clip, index) {
         var renderStart = parseFloat(clip.dataset.start);
         var renderDuration = parseFloat(clip.dataset.duration);
@@ -330,6 +337,62 @@ export function renderHyperframesTimeline() {
             var stagger = Math.max(0.03, Math.min(0.6, parseFloat(layer.dataset.layerStagger || "0.08")));
             var typeInAt = layerStart + Math.max(0.18, layerEnterDuration * 0.45);
             var structuralLinesOwnEnter = false;
+            var numberRecipe = layer.dataset.numberRecipe || "";
+
+            if (numberRecipe === "number-reveal") {
+              structuralLinesOwnEnter = true;
+              var numberValueNode = layer.querySelector(".bd-number-value");
+              var numberUnit = layer.querySelector(".bd-number-unit");
+              var numberProgress = layer.querySelector(".bd-number-progress-fill");
+              var numberExplanation = layer.querySelectorAll(".bd-number-explanation");
+              var numberTarget = Number(layer.dataset.numberValue || "0");
+              var numberDecimals = parseInt(layer.dataset.numberDecimals || "0", 10);
+              var authoredCountDuration = Math.max(0.08, Number(layer.dataset.numberCountDuration || "0.7"));
+              var authoredSettleDuration = Math.max(0.08, Number(layer.dataset.numberSettleDuration || "0.22"));
+              var numberBudget = attentionWindow && attentionWindow.mode === "primary-motion"
+                ? Math.max(0.18, Number(attentionWindow.end) - Number(attentionWindow.start))
+                : 0.18 + authoredCountDuration + authoredSettleDuration;
+              var numberLead = Math.min(0.18, Math.max(0.08, numberBudget * 0.16));
+              var numberSettleDuration = Math.min(authoredSettleDuration, Math.max(0.08, numberBudget * 0.24));
+              var numberCountDuration = Math.min(authoredCountDuration, Math.max(0.08, numberBudget - numberLead - numberSettleDuration));
+              var numberStart = layerStart + numberLead;
+              var numberEnd = numberStart + numberCountDuration;
+              var numberState = { value: 0 };
+              if (numberValueNode) {
+                tl.set(numberValueNode, { opacity: 1, scale: 1, transformOrigin: "left bottom" }, layerStart);
+                tl.to(numberState, {
+                  value: numberTarget,
+                  duration: numberCountDuration,
+                  ease: "power2.out",
+                  onUpdate: function() {
+                    numberValueNode.textContent = formatMetricValue(numberState.value, numberDecimals);
+                  }
+                }, numberStart);
+                tl.to(numberValueNode, { scale: 1.045, duration: numberSettleDuration * 0.42, ease: "power2.out" }, numberEnd);
+                tl.to(numberValueNode, { scale: 1, duration: numberSettleDuration * 0.58, ease: "power2.inOut" }, numberEnd + numberSettleDuration * 0.42);
+              }
+              if (numberUnit) {
+                var unitDelay = Math.min(numberCountDuration * 0.7, Math.max(0.06, Number(layer.dataset.numberUnitDelay || "0.13")));
+                tl.set(numberUnit, { opacity: 0, y: 12 }, layerStart);
+                tl.to(numberUnit, { opacity: 1, y: 0, duration: 0.24, ease: "power2.out" }, numberStart + unitDelay);
+              }
+              if (numberProgress) {
+                var progressRatio = Math.max(0, Math.min(1, Number(layer.dataset.numberProgressRatio || "0")));
+                var progressDuration = Math.min(numberCountDuration, Math.max(0.08, Number(layer.dataset.numberProgressDuration || String(numberCountDuration))));
+                tl.set(numberProgress, { scaleX: 0, transformOrigin: "left center" }, layerStart);
+                tl.to(numberProgress, { scaleX: progressRatio, duration: progressDuration, ease: "power2.out" }, numberStart);
+              }
+              if (numberExplanation.length) {
+                tl.set(numberExplanation, { opacity: 0, y: 16 }, layerStart);
+                tl.to(numberExplanation, {
+                  opacity: 1,
+                  y: 0,
+                  duration: 0.28,
+                  ease: "power2.out",
+                  stagger: 0
+                }, numberEnd + numberSettleDuration * 0.35);
+              }
+            }
 
             // Only animate parts that already belong to the supplied card system.
             // The offsets are deliberately small so the card keeps its print-design character.

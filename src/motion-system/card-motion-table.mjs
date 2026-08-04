@@ -1,4 +1,5 @@
 import { ENERGY_BANDS } from "../core/storyboard-contract.mjs";
+import { resolveNumberRecipe } from "./number-recipes.mjs";
 
 /**
  * card_type x energy -> card entrance choreography defaults.
@@ -74,6 +75,10 @@ export function cardMotionDefaults(cardType, director = {}) {
 /** Seconds from card entrance start until every element has settled. */
 export function cardEnterSpan(card, band = "medium") {
   const timing = CARD_BAND_TIMING[band] || CARD_BAND_TIMING.medium;
+  const numberPlan = resolveNumberRecipe(card, { energy_band: band });
+  if (numberPlan) {
+    return Number((0.18 + numberPlan.timing.count_duration + numberPlan.timing.settle_duration).toFixed(3));
+  }
   const motion = card?.motion || {};
   const enter = motion.enter || "reveal";
   const lineCount = Array.isArray(card?.lines) ? card.lines.length : card?.text ? 1 : 0;

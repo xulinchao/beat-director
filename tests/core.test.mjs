@@ -51,6 +51,12 @@ import {
 import { renderHyperframesTimeline } from "../src/motion-system/hyperframes-timeline.mjs";
 import { planAttentionRelay } from "../src/motion-system/attention-relay.mjs";
 import {
+  getNumberRecipe,
+  listNumberRecipeIds,
+  numberRecipeTiming,
+  resolveNumberRecipe,
+} from "../src/motion-system/number-recipes.mjs";
+import {
   fitCardWidth,
   shouldMarkCardLines,
   renderCardLayer,
@@ -1213,6 +1219,97 @@ test("visual presets are original, complete, and compile to CSS variables", () =
   });
   assert.match(fontCss, /format\("truetype"\)/);
   assert.match(fontCss, /--bd-font-body: "SimHei", sans-serif/);
+});
+
+test("number-reveal recipe registry and safe resolver keep Schema 1.1 stable", () => {
+  assert.deepEqual(listNumberRecipeIds(), ["number-reveal"]);
+  assert.equal(getNumberRecipe("number-reveal").max_decimals, 3);
+  assert.deepEqual(numberRecipeTiming("high"), {
+    count_duration: 0.5,
+    unit_delay: 0.1,
+    settle_duration: 0.18,
+    progress_duration: 0.5,
+  });
+  const resolved = resolveNumberRecipe({
+    type: "evidence",
+    variant: "number",
+    title: "效率提升",
+    lines: ["32%", "每周节省 8 小时"],
+  }, { energy_band: "medium" });
+  assert.deepEqual(resolved, {
+    recipe_id: "number-reveal",
+    value: 32,
+    decimals: 0,
+    unit: "%",
+    label: "效率提升",
+    explanation: ["每周节省 8 小时"],
+    progress_ratio: 0.32,
+    timing: {
+      count_duration: 0.7,
+      unit_delay: 0.13,
+      settle_duration: 0.22,
+      progress_duration: 0.7,
+    },
+  });
+  assert.equal(resolveNumberRecipe({ type: "concept", lines: ["2024 年发布"] }), null);
+  assert.equal(resolveNumberRecipe({ type: "evidence", lines: ["报告覆盖 2024 人"] }), null);
+  assert.equal(resolveNumberRecipe({ type: "evidence", lines: ["2024年"] }), null);
+  assert.equal(resolveNumberRecipe({ type: "evidence", lines: ["3.5倍"] }).value, 3.5);
+
+  const card = {
+    id: "growth",
+    type: "evidence",
+    variant: "number",
+    title: "效率提升",
+    lines: ["32%", "每周节省 8 小时"],
+    start: 0.8,
+    duration: 2.8,
+    occlusion_strategy: "deemphasize_scene",
+    motion: { enter: "reveal", enter_duration: 0.42, exit: "fade" },
+  };
+  const html = renderCardLayer(card, {
+    beat_id: "beat_metric",
+    duration: 4,
+    director: { energy_band: "medium" },
+  });
+  assert.match(html, /is-number-recipe/);
+  assert.match(html, /data-number-recipe="number-reveal"/);
+  assert.match(html, /data-number-value="32"/);
+  assert.match(html, /class="bd-number-value">0</);
+  assert.match(html, /class="bd-number-unit">%</);
+  assert.match(html, /bd-number-progress-fill/);
+  assert.doesNotMatch(html, /No\.027/);
+  assert.equal(cardEnterSpan(card, "medium"), 1.1);
+
+  const timeline = renderHyperframesTimeline();
+  assert.match(timeline, /numberRecipe === "number-reveal"/);
+  assert.match(timeline, /formatMetricValue/);
+  assert.ok(timeline.includes("replace(/\\B(?=(\\d{3})+(?!\\d))/g"));
+  assert.match(timeline, /numberState/);
+  assert.match(timeline, /scaleX: progressRatio/);
+  const css = renderHyperframesStyles({
+    canvas: { width: 1440, height: 1080 },
+    background: "#F4F1EA",
+    visualSystem: resolveVisualSystem(sampleStoryboard()),
+  });
+  assert.match(css, /\.bd-number-value/);
+  assert.match(css, /var\(--bd-accent-primary\)/);
+  assert.match(css, /\.bd-number-unit/);
+});
+
+test("invalid explicit number recipe is a blocking quality issue", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].cards = [{
+    id: "broken-number",
+    type: "evidence",
+    variant: "number",
+    lines: ["大幅提升"],
+    start: 0.5,
+    duration: 1.4,
+  }];
+  const quality = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.equal(quality.blocking, true);
+  assert.ok(quality.issues.some((issue) => issue.code === "number_recipe_value_invalid"));
 });
 
 test("theme contract gives prompts and every component skin one semantic palette", () => {

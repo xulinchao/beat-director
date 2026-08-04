@@ -18,6 +18,7 @@ import {
 } from "../motion-system/card-motion-table.mjs";
 import { fitCardWidth } from "../components/hyperframes-layers.mjs";
 import { analyzeAttentionRelay } from "../motion-system/attention-relay.mjs";
+import { getNumberRecipe, resolveNumberRecipe } from "../motion-system/number-recipes.mjs";
 
 function dominantRatio(values) {
   if (!values.length) return 0;
@@ -355,6 +356,15 @@ export function analyzeStoryboardQuality(storyboard) {
     const band = resolveEnergyBand(beat.director || {});
     const timing = CARD_BAND_TIMING[band];
     for (const card of cards) {
+      const numberVariant = getNumberRecipe("number-reveal").variants.includes(String(card.variant || "").toLowerCase());
+      if (numberVariant && !resolveNumberRecipe(card, beat.director || {})) {
+        add(
+          "number_recipe_value_invalid",
+          `${beat.beat_id}/${card.id}: 已选择数字动画，但第一行不能解析为有限数字。请把指标写成第一行（如 32%、3.5倍），解释放到后续行。`,
+          "error",
+          beat.beat_id,
+        );
+      }
       const anchor = card.anchor || (card.occlusion_strategy === "takeover" ? "center" : "right");
       const anchorRatio = {
         left: 0.24,

@@ -21,6 +21,7 @@
 | [visual-modes.md](./visual-modes.md) | `full-image` 与 `enclosed` 模式选择与资产管线 |
 | [theme-contract.md](./theme-contract.md) | 图片、背景、卡片、文字与道具共享的主题色彩职责 |
 | [attention-relay.md](./attention-relay.md) | 幕内唯一主运动焦点、静态次焦点与确定性交棒规则 |
+| [number-recipes.md](./number-recipes.md) | 数值增长、单位错时、百分比进度与后续数字 Recipe 边界 |
 | [box-recipes.md](./box-recipes.md) | BOX 分阶段包装 recipe 目录（如 `slam-stack`） |
 | [recipe-intake.md](./recipe-intake.md) | 从 Shotcraft Gallery 纳入新 recipe 的反漂移协议 |
 | [external-knowledge-intake.md](./external-knowledge-intake.md) | 外部案例、验证器、可选工作流与极少数 Core 纳入的总门禁 |

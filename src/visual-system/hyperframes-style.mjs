@@ -618,6 +618,66 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         border-color: color-mix(in srgb, var(--bd-warning) 54%, transparent);
       }
       .text-card.warning .card-title { color: var(--bd-warning); }
+      .text-card.is-number-recipe {
+        min-height: 232px;
+      }
+      .bd-number-shell {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        min-height: 172px;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .bd-number-label {
+        width: fit-content;
+        margin-bottom: 8px;
+      }
+      .bd-number-row {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        white-space: nowrap;
+      }
+      .bd-number-value {
+        display: inline-block;
+        color: var(--bd-accent-primary);
+        font: 800 var(--bd-display-size)/.92 var(--bd-font-heading);
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.045em;
+        transform-origin: left bottom;
+      }
+      .bd-number-unit {
+        display: inline-block;
+        color: var(--bd-ink-muted);
+        font: 650 var(--bd-body-size)/1 var(--bd-font-body);
+      }
+      .bd-number-progress {
+        position: relative;
+        width: 100%;
+        height: 10px;
+        margin-top: 18px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: var(--bd-accent-soft);
+      }
+      .bd-number-progress-fill {
+        position: absolute;
+        inset: 0;
+        display: block;
+        background: var(--bd-accent-primary);
+        transform-origin: left center;
+      }
+      .bd-number-copy {
+        margin-top: 18px;
+      }
+      .text-card .bd-number-explanation {
+        color: var(--bd-ink-muted);
+        font-family: var(--bd-font-body);
+        font-size: var(--bd-body-size);
+        font-weight: 550;
+      }
+      .text-card.is-number-recipe .card-bar { display: none; }
       .text-card.closing {
         min-height: 148px;
         text-align: center;
@@ -1448,6 +1508,27 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         border-top: 1px solid var(--pc-muted);
         color: var(--pc-muted-foreground);
         font-size: 10px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.is-number-recipe {
+        min-height: 232px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.is-number-recipe .bd-number-shell {
+        min-height: 232px;
+        padding: 28px 30px 26px;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.is-number-recipe .bd-number-label {
+        color: var(--pc-deep);
+        font-family: "BD Paper Sans", var(--bd-font-body);
+        font-size: var(--bd-label-size);
+        letter-spacing: .08em;
+      }
+      #root[data-overlay-family="cut-label"] .text-card.is-number-recipe .bd-number-value {
+        color: var(--pc-primary);
+        font-family: "BD Paper Serif", var(--bd-font-heading);
+      }
+      #root[data-overlay-family="cut-label"] .text-card.is-number-recipe .bd-number-unit,
+      #root[data-overlay-family="cut-label"] .text-card.is-number-recipe .bd-number-explanation {
+        color: var(--pc-muted-foreground);
       }
 
       /* 柒 · 原则：深蓝方向牌 + 罗盘章 + 朱红收束线。 */

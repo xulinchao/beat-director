@@ -81,6 +81,13 @@ export {
   planAttentionRelay,
 } from "./motion-system/attention-relay.mjs";
 export {
+  NUMBER_RECIPES,
+  getNumberRecipe,
+  listNumberRecipeIds,
+  numberRecipeTiming,
+  resolveNumberRecipe,
+} from "./motion-system/number-recipes.mjs";
+export {
   ENERGY_BAND_MOTION,
   motionDefaultsFromEnergy,
 } from "./motion-system/energy-defaults.mjs";
