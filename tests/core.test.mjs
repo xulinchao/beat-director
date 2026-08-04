@@ -40,6 +40,7 @@ import { recommendStyle } from "../src/workflows/style-recommendation.mjs";
 import { renderChineseReview } from "../src/workflows/storyboard-review.mjs";
 import { planFirstAppearanceAudit } from "../src/workflows/first-appearance-audit.mjs";
 import { planSceneRestAudit, renderSceneRestContactSheet } from "../src/workflows/scene-rest-audit.mjs";
+import { planKeywordSyncAudit, renderKeywordContactSheet } from "../src/workflows/keyword-sync-audit.mjs";
 import { createEnclosedJobs } from "../src/adapters/enclosed/native-backend.mjs";
 import { ENERGY_BAND_MOTION } from "../src/motion-system/energy-defaults.mjs";
 import {
@@ -547,6 +548,73 @@ test("scene-rest audit samples settled frames before transitions and honors auth
   assert.match(html, /beat_001/);
   assert.match(html, /data:image\/png;base64,AAAA/);
   assert.match(html, /grid-template-columns: repeat\(4, 320px\)/);
+});
+
+test("keyword-sync audit derives internal Recipe beats without new Schema fields", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 6;
+  raw.beats[0].end = 6;
+  raw.beats[0].duration = 6;
+  raw.beats[0].text = "效率提升32%，先收集、再筛选、最后执行；不是只追求产量，而是为创造留白。";
+  raw.beats[0].director = { energy_band: "medium", visual_job: "compare" };
+  raw.beats[0].cards = [
+    {
+      id: "metric",
+      type: "evidence",
+      variant: "number",
+      title: "效率提升",
+      lines: ["32%", "每周节省 8 小时"],
+      start: 0,
+      duration: 2,
+    },
+    {
+      id: "steps",
+      type: "list",
+      variant: "sequence",
+      title: "三个步骤",
+      lines: ["先收集", "再筛选", "最后执行"],
+      start: 2,
+      duration: 2,
+    },
+    {
+      id: "tradeoff",
+      type: "contrast",
+      title: "主动取舍",
+      lines: ["只追求产量", "为创造留白"],
+      start: 4,
+      duration: 2,
+    },
+  ];
+  const plan = planKeywordSyncAudit(hydrateStoryboard(raw));
+  const kinds = plan.map((audit) => audit.target_kind);
+  assert.ok(kinds.includes("number"));
+  assert.ok(kinds.includes("unit"));
+  assert.equal(kinds.filter((kind) => kind === "list-item").length, 3);
+  assert.equal(kinds.filter((kind) => kind === "contrast-side").length, 2);
+  assert.ok(kinds.includes("conclusion"));
+  const number = plan.find((audit) => audit.target_kind === "number");
+  assert.equal(number.expected.pre, "not-final");
+  assert.equal(number.expected.text_mode, "equals");
+  assert.equal(number.expected.text, "32");
+  const secondListItem = plan.find((audit) => audit.target_kind === "list-item" && audit.target_index === 1);
+  assert.ok(secondListItem.pre_time < secondListItem.source_time);
+  assert.ok(secondListItem.post_time > secondListItem.source_time);
+  assert.equal(secondListItem.source_phrase, "再筛选");
+  assert.equal(secondListItem.source_timing.basis, "beat-text-character-estimate");
+  assert.ok(secondListItem.source_time > 0 && secondListItem.source_time < 6);
+  assert.notEqual(secondListItem.source_time, secondListItem.absolute_start);
+  assert.match(secondListItem.selector, /data-card-line-index/);
+
+  const sample = {
+    ...secondListItem,
+    pre: { data_url: "data:image/png;base64,PRE" },
+    post: { data_url: "data:image/png;base64,POST" },
+  };
+  const html = renderKeywordContactSheet([sample], raw.canvas);
+  assert.match(html, /关键词同步前后帧/);
+  assert.match(html, /再筛选/);
+  assert.match(html, /base64,PRE/);
+  assert.match(html, /grid-template-columns: repeat\(2, 670px\)/);
 });
 
 test("attention relay derives one primary motion window without schema state", () => {

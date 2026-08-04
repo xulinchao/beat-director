@@ -58,6 +58,10 @@ export {
   renderSceneRestContactSheet,
 } from "./workflows/scene-rest-audit.mjs";
 export {
+  planKeywordSyncAudit,
+  renderKeywordContactSheet,
+} from "./workflows/keyword-sync-audit.mjs";
+export {
   assessCompositionAdherence,
   inspectImageAsset,
   inspectPng,

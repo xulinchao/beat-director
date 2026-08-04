@@ -7,6 +7,7 @@ import { anchorPoint } from "../src/core/html-utils.mjs";
 import { readJson as readStoryboardJson, requireApproval, workspacePaths } from "../src/core/storyboard-io.mjs";
 import { planFirstAppearanceAudit } from "../src/workflows/first-appearance-audit.mjs";
 import { planSceneRestAudit, renderSceneRestContactSheet } from "../src/workflows/scene-rest-audit.mjs";
+import { planKeywordSyncAudit, renderKeywordContactSheet } from "../src/workflows/keyword-sync-audit.mjs";
 
 const root = process.cwd();
 const beatsPath = path.join(root, "storyboard", "beats.json");
@@ -17,6 +18,9 @@ let appearanceSnapshotDir = path.join(root, "snapshots", "first-appearance");
 const sceneRestReportPath = path.join(root, "snapshots", "scene-rest-audit.json");
 const sceneRestContactSheetPath = path.join(root, "snapshots", "scene-rest-contact-sheet.png");
 let sceneRestSnapshotDir = path.join(root, "snapshots", "scene-rest");
+const keywordReportPath = path.join(root, "snapshots", "keyword-sync-audit.json");
+const keywordContactSheetPath = path.join(root, "snapshots", "keyword-contact-sheet.png");
+let keywordSnapshotDir = path.join(root, "snapshots", "keyword-sync");
 const workspace = workspacePaths(root);
 
 const WARN_CARD_PRIMARY_RATIO = 0.08;
@@ -30,6 +34,7 @@ const DEFAULT_FULL_IMAGE_COLLISION_RECT = { x: 0, y: 0, w: 1, h: 1 };
 
 let warningCount = 0;
 let failureCount = 0;
+const textIssueKeys = new Set();
 
 function fail(message, detail = {}) {
   failureCount += 1;
@@ -304,6 +309,138 @@ async function captureSceneRestFrame(page, snapshot) {
   };
 }
 
+async function inspectKeywordTarget(page, audit) {
+  return page.evaluate(({ domId, selector }) => {
+    function effectiveVisible(node) {
+      if (!node) return false;
+      let opacity = 1;
+      for (let current = node; current; current = current.parentElement) {
+        const style = getComputedStyle(current);
+        opacity *= Number(style.opacity || 0);
+        if (style.display === "none" || style.visibility === "hidden" || opacity <= 0.01) return false;
+      }
+      const rect = node.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    }
+
+    const card = document.getElementById(domId);
+    const node = card?.querySelector(selector) || null;
+    if (!node) return { found: false, visible: false, text: "" };
+    const style = getComputedStyle(node);
+    const rect = node.getBoundingClientRect();
+    const cardRect = card.getBoundingClientRect();
+    return {
+      found: true,
+      visible: effectiveVisible(node),
+      text: String(node.textContent || "").replace(/\s+/g, " ").trim(),
+      node_label: `${domId} ${selector}`,
+      box: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height },
+      card_box: { left: cardRect.left, top: cardRect.top, right: cardRect.right, bottom: cardRect.bottom, width: cardRect.width, height: cardRect.height },
+      client_width: node.clientWidth,
+      client_height: node.clientHeight,
+      scroll_width: node.scrollWidth,
+      scroll_height: node.scrollHeight,
+      font_size: parseFloat(style.fontSize || "0"),
+      main_copy: node.classList.contains("card-line")
+        || node.classList.contains("caption-layer")
+        || node.classList.contains("bd-number-value"),
+    };
+  }, { domId: audit.dom_id, selector: audit.selector });
+}
+
+async function captureKeywordState(page, audit, phase, time) {
+  await setTimelineTime(page, time);
+  const state = await inspectKeywordTarget(page, audit);
+  const file = path.join(keywordSnapshotDir, `${audit.file_stem}-${phase}.png`);
+  await page.screenshot({ path: file });
+  return {
+    time,
+    snapshot: relativeArtifact(file),
+    ...state,
+    box: roundBox(state.box),
+    card_box: roundBox(state.card_box),
+  };
+}
+
+async function inspectBeatTextLayout(page, beatId) {
+  return page.evaluate((id) => {
+    function effectiveVisible(node) {
+      let opacity = 1;
+      for (let current = node; current; current = current.parentElement) {
+        const style = getComputedStyle(current);
+        opacity *= Number(style.opacity || 0);
+        if (style.display === "none" || style.visibility === "hidden" || opacity <= 0.01) return false;
+      }
+      const rect = node.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    }
+
+    const clip = document.getElementById(id);
+    if (!clip) return [];
+    const selector = ".text-card .card-title, .text-card .card-line, .text-card .bd-number-value, .text-card .bd-number-unit, .caption-layer";
+    return [...clip.querySelectorAll(selector)].filter((node) => effectiveVisible(node)).map((node, index) => {
+      const style = getComputedStyle(node);
+      const rect = node.getBoundingClientRect();
+      const card = node.closest(".text-card");
+      const cardRect = card?.getBoundingClientRect() || null;
+      return {
+        found: true,
+        visible: true,
+        beat_id: id,
+        node_label: `${card?.id || id}:text:${index}`,
+        text: String(node.textContent || "").replace(/\s+/g, " ").trim(),
+        box: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height },
+        card_box: cardRect ? { left: cardRect.left, top: cardRect.top, right: cardRect.right, bottom: cardRect.bottom, width: cardRect.width, height: cardRect.height } : null,
+        client_width: node.clientWidth,
+        client_height: node.clientHeight,
+        scroll_width: node.scrollWidth,
+        scroll_height: node.scrollHeight,
+        font_size: parseFloat(style.fontSize || "0"),
+        main_copy: node.classList.contains("card-line")
+          || node.classList.contains("caption-layer")
+          || node.classList.contains("bd-number-value"),
+      };
+    });
+  }, beatId);
+}
+
+function appendTextLayoutIssues(layouts, beatId, time, canvas) {
+  for (const layout of layouts) {
+    if (!layout?.found || !layout.visible || !layout.text) continue;
+    const box = layout.box;
+    const cardBox = layout.card_box;
+    const detail = {
+      beat_id: beatId,
+      time: round(time),
+      node: layout.node_label,
+      text: layout.text,
+      box: roundBox(box),
+      card_box: roundBox(cardBox),
+      client: { width: layout.client_width, height: layout.client_height },
+      scroll: { width: layout.scroll_width, height: layout.scroll_height },
+      font_size: round(layout.font_size),
+    };
+    const addOnce = (code, factory) => {
+      const key = `${code}|${beatId}|${layout.node_label}`;
+      if (textIssueKeys.has(key)) return;
+      textIssueKeys.add(key);
+      factory(detail);
+    };
+    if (layout.scroll_width > layout.client_width + 1 || layout.scroll_height > layout.client_height + 1) {
+      addOnce("text_overflow", (item) => fail(`${beatId} text overflows its DOM box`, { code: "text_overflow", ...item }));
+    }
+    if (box && (box.left < -1 || box.top < -1 || box.right > canvas.width + 1 || box.bottom > canvas.height + 1)) {
+      addOnce("text_outside_canvas", (item) => fail(`${beatId} text leaves the canvas`, { code: "text_outside_canvas", ...item }));
+    }
+    if (box && cardBox && (box.left < cardBox.left - 1 || box.top < cardBox.top - 1 || box.right > cardBox.right + 1 || box.bottom > cardBox.bottom + 1)) {
+      addOnce("text_outside_card", (item) => fail(`${beatId} text leaves its card container`, { code: "text_outside_card", ...item }));
+    }
+    if (layout.main_copy && layout.font_size > 0 && layout.font_size < 18) {
+      addOnce("text_too_small", (item) => warn(`${beatId} main text is smaller than 18px`, { code: "text_too_small", ...item }));
+    }
+  }
+}
+
 function checkSample({ beat, time, boxes, canvas, assetQuality }) {
   const issues = [];
   if (!boxes?.primary?.box) {
@@ -462,10 +599,12 @@ const storyboard = hydrateStoryboard(readStoryboardJson(beatsPath));
 const approvalStatus = requireApproval(root, storyboard);
 appearanceSnapshotDir = path.join(appearanceSnapshotDir, approvalStatus.currentHash.slice(0, 12));
 sceneRestSnapshotDir = path.join(sceneRestSnapshotDir, approvalStatus.currentHash.slice(0, 12));
+keywordSnapshotDir = path.join(keywordSnapshotDir, approvalStatus.currentHash.slice(0, 12));
 const beats = storyboard.beats || [];
 const canvas = storyboard.canvas || { width: 1440, height: 1080 };
 const appearancePlan = planFirstAppearanceAudit(storyboard);
 const sceneRestPlan = planSceneRestAudit(storyboard);
+const keywordPlan = planKeywordSyncAudit(storyboard);
 const assetManifest = readStoryboardJson(workspace.assetManifest);
 const assetQualityByPath = new Map(
   (assetManifest.assets || []).map((asset) => [asset.path, asset.quality || null]),
@@ -482,6 +621,7 @@ const page = await browser.newPage({ viewport: { width: canvas.width, height: ca
 const issues = [];
 const appearanceAudits = [];
 const sceneRestAudits = [];
+const keywordAudits = [];
 
 try {
   await page.goto(pathToFileURL(htmlPath).href);
@@ -505,6 +645,7 @@ try {
   for (const snapshot of sceneRestPlan) {
     const captured = await captureSceneRestFrame(page, snapshot);
     sceneRestAudits.push(captured);
+    appendTextLayoutIssues(await inspectBeatTextLayout(page, snapshot.beat_id), snapshot.beat_id, snapshot.time, canvas);
     if (!captured.found) {
       issues.push(fail(`${snapshot.beat_id} stable-frame target is missing from rendered HTML`, {
         code: "scene_rest_target_missing",
@@ -518,6 +659,61 @@ try {
         beat_id: snapshot.beat_id,
         time: snapshot.time,
         snapshot: captured.snapshot,
+      }));
+    }
+  }
+
+  fs.mkdirSync(keywordSnapshotDir, { recursive: true });
+  for (const audit of keywordPlan) {
+    const pre = await captureKeywordState(page, audit, "pre", audit.pre_time);
+    const post = await captureKeywordState(page, audit, "post", audit.post_time);
+    const expectedText = String(audit.expected.text || "").replace(/\s+/g, " ").trim();
+    const prePassed = audit.expected.pre === "not-final"
+      ? !pre.visible || pre.text !== expectedText
+      : !pre.visible;
+    const textPassed = audit.expected.text_mode === "equals"
+      ? post.text === expectedText
+      : post.text.includes(expectedText);
+    const passed = pre.found && post.found && prePassed && post.visible && textPassed;
+    keywordAudits.push({ ...audit, status: passed ? "pass" : "fail", pre, post });
+    appendTextLayoutIssues([post], audit.beat_id, audit.post_time, canvas);
+
+    if (!pre.found || !post.found) {
+      issues.push(fail(`${audit.audit_id} keyword target is missing from rendered HTML`, {
+        code: "keyword_target_missing",
+        audit_id: audit.audit_id,
+        beat_id: audit.beat_id,
+        selector: audit.selector,
+      }));
+      continue;
+    }
+    if (!prePassed) {
+      issues.push(fail(`${audit.audit_id} reveals keyword content before its planned source time`, {
+        code: "keyword_pre_visible",
+        audit_id: audit.audit_id,
+        beat_id: audit.beat_id,
+        time: pre.time,
+        text: pre.text,
+        snapshot: pre.snapshot,
+      }));
+    }
+    if (!post.visible) {
+      issues.push(fail(`${audit.audit_id} is not visible after its planned source time`, {
+        code: "keyword_post_hidden",
+        audit_id: audit.audit_id,
+        beat_id: audit.beat_id,
+        time: post.time,
+        snapshot: post.snapshot,
+      }));
+    } else if (!textPassed) {
+      issues.push(fail(`${audit.audit_id} does not show the expected text after its planned source time`, {
+        code: "keyword_post_text_mismatch",
+        audit_id: audit.audit_id,
+        beat_id: audit.beat_id,
+        expected_text: expectedText,
+        actual_text: post.text,
+        time: post.time,
+        snapshot: post.snapshot,
       }));
     }
   }
@@ -558,6 +754,22 @@ try {
     }
   }
 
+  const keywordContactFrames = keywordAudits.map((audit) => ({
+    ...audit,
+    pre: {
+      ...audit.pre,
+      data_url: `data:image/png;base64,${fs.readFileSync(path.join(root, audit.pre.snapshot)).toString("base64")}`,
+    },
+    post: {
+      ...audit.post,
+      data_url: `data:image/png;base64,${fs.readFileSync(path.join(root, audit.post.snapshot)).toString("base64")}`,
+    },
+  }));
+  await page.setViewportSize({ width: 1440, height: 200 });
+  await page.setContent(renderKeywordContactSheet(keywordContactFrames, canvas));
+  await page.waitForFunction(() => [...document.images].every((image) => image.complete));
+  await page.screenshot({ path: keywordContactSheetPath, fullPage: true });
+
   const contactSheetFrames = sceneRestAudits.map((snapshot) => ({
     ...snapshot,
     data_url: `data:image/png;base64,${fs.readFileSync(path.join(root, snapshot.snapshot)).toString("base64")}`,
@@ -584,6 +796,14 @@ fs.writeFileSync(sceneRestReportPath, JSON.stringify({
   failure_count: sceneRestAudits.filter((snapshot) => snapshot.status === "fail").length,
   contact_sheet: relativeArtifact(sceneRestContactSheetPath),
 }, null, 2), "utf8");
+fs.writeFileSync(keywordReportPath, JSON.stringify({
+  storyboard_sha256: approvalStatus.currentHash,
+  timing_source: "beat-text-estimate-when-exact-otherwise-compiled-animation",
+  audits: keywordAudits,
+  audit_count: keywordAudits.length,
+  failure_count: keywordAudits.filter((audit) => audit.status === "fail").length,
+  contact_sheet: relativeArtifact(keywordContactSheetPath),
+}, null, 2), "utf8");
 fs.writeFileSync(reportPath, JSON.stringify({
   issues,
   warning_count: warningCount,
@@ -591,6 +811,8 @@ fs.writeFileSync(reportPath, JSON.stringify({
   first_appearance_audit: relativeArtifact(appearanceReportPath),
   scene_rest_audit: relativeArtifact(sceneRestReportPath),
   scene_rest_contact_sheet: relativeArtifact(sceneRestContactSheetPath),
+  keyword_sync_audit: relativeArtifact(keywordReportPath),
+  keyword_contact_sheet: relativeArtifact(keywordContactSheetPath),
 }, null, 2), "utf8");
 
 if (failureCount) {
@@ -599,4 +821,4 @@ if (failureCount) {
 }
 
 const suffix = warningCount ? `, ${warningCount} warning(s)` : "";
-console.log(`OK visual collision checks for ${beats.length} beats${suffix}; ${sceneRestAudits.length} stable frame(s), ${appearanceAudits.length} first-appearance pair(s). Reports: ${relativeArtifact(reportPath)}, ${relativeArtifact(sceneRestReportPath)}, ${relativeArtifact(appearanceReportPath)}`);
+console.log(`OK visual collision checks for ${beats.length} beats${suffix}; ${sceneRestAudits.length} stable frame(s), ${keywordAudits.length} keyword pair(s), ${appearanceAudits.length} first-appearance pair(s). Reports: ${relativeArtifact(reportPath)}, ${relativeArtifact(sceneRestReportPath)}, ${relativeArtifact(keywordReportPath)}, ${relativeArtifact(appearanceReportPath)}`);

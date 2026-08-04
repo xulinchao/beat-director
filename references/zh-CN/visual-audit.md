@@ -11,6 +11,10 @@ snapshots/
 ├─ scene-rest-contact-sheet.png
 ├─ scene-rest/<storyboard-hash>/
 │  └─ 每个 Beat 一张稳定帧
+├─ keyword-sync-audit.json
+├─ keyword-contact-sheet.png
+├─ keyword-sync/<storyboard-hash>/
+│  └─ 关键词出现前/后帧
 ├─ first-appearance-audit.json
 └─ first-appearance/<storyboard-hash>/
    └─ 支持层出现前/后帧
@@ -37,6 +41,34 @@ snapshots/
 
 前帧必须不可见，后帧必须可见。短生命周期图层会自动把后帧收进有效时间窗。
 
+## 关键词同步前后帧
+
+验证器会从现有卡片和 Recipe 编译结果中提取数字、单位、列表项、对比项、结论、标题和正文，不给 Schema 增加关键词时间字段。每一项都记录：
+
+```text
+画面文字
+→ 对应口播短语
+→ 预计源时间
+→ 编译后的动画出现时间
+→ 出现前/后截图
+```
+
+当画面文字能在 `beat.text` 中精确匹配时，预计源时间按它在 Beat 文本中的字符位置线性估算；这是 SRT 句级时间上的近似值，不是假装存在的词级时间戳。不能精确匹配的总结性标题或改写文案，退回现有卡片/Recipe 编译时间，并在 JSON 中标为 `compiled-animation`。
+
+默认在预计源时间前 `0.75` 秒和后 `0.5` 秒采样。前帧不能提前露出内容，后帧必须可见且文字正确。数字增长允许前帧已开始变化，但不能提前显示最终值。
+
+`keyword-contact-sheet.png` 将每个关键词的前后帧并排显示，同时标明口播估时与动画时间，供人眼判断估时误差和语义改写是否合理。
+
+## 文字边界与可读性
+
+稳定帧和关键词后帧会读取真实 DOM 尺寸：
+
+- `scrollWidth > clientWidth` 或 `scrollHeight > clientHeight`：文字溢出，确定性失败。
+- 文字离开画布或卡片容器：确定性失败。
+- 正文、字幕或核心数字小于 `18px`：警告，交给人眼确认是否可读。
+
+这里只判断浏览器中的几何事实；异常断句、视觉层级和“虽然没溢出但仍难读”继续由人眼审核。
+
 ## 运行顺序
 
 ```text
@@ -44,6 +76,7 @@ build
 → validate
 → validate:visual
 → 人眼查看 scene-rest-contact-sheet.png
+→ 人眼查看 keyword-contact-sheet.png
 → 修正受影响 Beat
 → 重新 review / approve（若 beats.json 改动）
 → render
@@ -56,7 +89,8 @@ build
 确定性检查负责：
 
 - Beat 在采样时间是否正确可见。
-- 元素出界、字幕安全区、异常碰撞和首次出现时序。
+- 元素出界、文字溢出、字幕安全区、异常碰撞和首次出现时序。
+- 可精确匹配关键词的口播估时与动画前后状态。
 - 稳定帧与审片接触表是否完整生成。
 
 人眼负责：
@@ -66,4 +100,4 @@ build
 - 当前焦点是否足够明显。
 - 美术是否统一，镜头是否完成导演任务。
 
-文字溢出、关键词级同步、独立视觉审核包和 `carry/transform` 边界帧仍按优化计划逐项进入，不在本阶段混合实现。
+独立视觉审核包和 `carry/transform` 边界帧仍按优化计划逐项进入，不在本阶段混合实现。
