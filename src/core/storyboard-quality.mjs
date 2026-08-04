@@ -17,6 +17,7 @@ import {
   resolveEnergyBand,
 } from "../motion-system/card-motion-table.mjs";
 import { fitCardWidth } from "../components/hyperframes-layers.mjs";
+import { analyzeAttentionRelay } from "../motion-system/attention-relay.mjs";
 
 function dominantRatio(values) {
   if (!values.length) return 0;
@@ -34,6 +35,8 @@ export function analyzeStoryboardQuality(storyboard) {
     message,
     beat_id: beatId,
   });
+
+  for (const beat of beats) issues.push(...analyzeAttentionRelay(beat));
 
   if (!String(storyboard.canvas_rationale || "").trim()) {
     add("canvas_rationale_missing", "未记录画布比例的选择理由，审核者无法判断尺寸是否来自用户决定。", "error");

@@ -1,5 +1,6 @@
 import { anchorPoint, escapeAttr, number, percent } from "../../core/html-utils.mjs";
 import { resolveStageRestLayout } from "../../core/stage-placement.mjs";
+import { planAttentionRelay } from "../../motion-system/attention-relay.mjs";
 import {
   renderCardLayer,
   renderEffectLayer,
@@ -64,6 +65,7 @@ export function renderBeatClip(
   // Stage rest pose comes only from authored layout — never composition.balance.
   const layout = resolveStageRestLayout(beat.layout || {});
   const motion = beat.motion || {};
+  const attentionRelay = planAttentionRelay(beat);
   const phases = motion.phases || {};
   const transition = beat.transition_in || { type: index === 0 ? "none" : "crossfade", duration: index === 0 ? 0 : 0.32 };
   const transitionDuration = index === 0 ? 0 : clampDuration(transition.duration, 0.32, Math.max(0, beat.duration));
@@ -132,7 +134,7 @@ export function renderBeatClip(
   const clipKind = isBoard ? "board-clip" : enclosed ? "enclosed-clip" : "full-image-clip";
 
   return `      <!-- ${beat.beat_id}: narration ${number(beat.start)} - ${number(beat.end)} -->
-      <div id="${escapeAttr(beat.beat_id)}" class="clip scene-clip ${clipKind}" data-start="${number(renderStart)}" data-duration="${number(renderDuration)}" data-render-end="${number(renderEnd)}" data-beat-start="${number(beat.start)}" data-beat-end="${number(beat.end)}" data-transition-in="${escapeAttr(transition.type || "none")}" data-transition-duration="${number(transitionDuration)}" data-track-index="${1 + (index % 2)}" style="z-index:${10 + index};">
+      <div id="${escapeAttr(beat.beat_id)}" class="clip scene-clip ${clipKind}" data-start="${number(renderStart)}" data-duration="${number(renderDuration)}" data-render-end="${number(renderEnd)}" data-beat-start="${number(beat.start)}" data-beat-end="${number(beat.end)}" data-transition-in="${escapeAttr(transition.type || "none")}" data-transition-duration="${number(transitionDuration)}" data-attention-relay="${escapeAttr(JSON.stringify(attentionRelay))}" data-track-index="${1 + (index % 2)}" style="z-index:${10 + index};">
 ${primaryScene}
         <div class="scene-emphasis" aria-hidden="true"></div>
 ${support}

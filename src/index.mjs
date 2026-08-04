@@ -77,6 +77,10 @@ export {
 export { analyzeAestheticQuality, contrastRatio } from "./visual-system/aesthetic-quality.mjs";
 export { motionPhase, normalizeMotionPlan } from "./motion-system/motion-grammar.mjs";
 export {
+  analyzeAttentionRelay,
+  planAttentionRelay,
+} from "./motion-system/attention-relay.mjs";
+export {
   ENERGY_BAND_MOTION,
   motionDefaultsFromEnergy,
 } from "./motion-system/energy-defaults.mjs";

@@ -59,6 +59,15 @@ export function renderHyperframesTimeline() {
         var transitionDuration = parseFloat(clip.dataset.transitionDuration || "0");
         var previous = clips[index - 1];
         var img = clip.querySelector(".primary-scene-motion") || clip.querySelector(".primary-scene");
+        var attentionRelay = { scene: {}, windows: [] };
+        try {
+          attentionRelay = JSON.parse(clip.dataset.attentionRelay || "{}");
+        } catch (_error) {
+          attentionRelay = { scene: {}, windows: [] };
+        }
+        var attentionByDomId = new Map((attentionRelay.windows || []).map(function(window) {
+          return [window.dom_id, window];
+        }));
         var enclosed = clip.classList.contains("enclosed-clip");
         var layoutX = parseFloat(img.dataset.layoutX || "0");
         var layoutY = parseFloat(img.dataset.layoutY || "0");
@@ -78,6 +87,10 @@ export function renderHyperframesTimeline() {
         var exitEase = img.dataset.motionExitEase || "power2.in";
         var handoffEase = img.dataset.motionHandoffEase || "power2.inOut";
         var intensity = Math.max(0, parseFloat(img.dataset.motionIntensity || "0"));
+        if (attentionRelay.scene && attentionRelay.scene.effective_hold) hold = attentionRelay.scene.effective_hold;
+        if (attentionRelay.scene && Number.isFinite(Number(attentionRelay.scene.effective_intensity))) {
+          intensity = Math.max(0, Number(attentionRelay.scene.effective_intensity));
+        }
         var transitionEnd = renderStart + transitionDuration;
 
         tl.set(clip, { opacity: index === 0 ? 1 : 0, xPercent: 0, scale: 1 }, renderStart);
@@ -117,6 +130,10 @@ export function renderHyperframesTimeline() {
         var entranceStart = index > 0 && transitionDuration > 0 ? renderStart : beatStart + enterDelay;
         var availableEntrance = index > 0 && transitionDuration > 0 ? transitionDuration : enterDuration;
         var actualEnterDuration = Math.min(enterDuration, Math.max(0, availableEntrance));
+        if (attentionRelay.scene && Number.isFinite(Number(attentionRelay.scene.effective_enter_end))) {
+          var relayEnterAvailable = beatStart + Number(attentionRelay.scene.effective_enter_end) - entranceStart;
+          actualEnterDuration = Math.min(actualEnterDuration, Math.max(0, relayEnterAvailable));
+        }
         var effectiveEnter = enter;
         if (!enclosed && index > 0 && transitionDuration > 0) {
           if ((transitionType === "push_left" || transitionType === "push_right")
@@ -147,6 +164,7 @@ export function renderHyperframesTimeline() {
         } catch (_error) {
           authoredKeyframes = [];
         }
+        if (attentionRelay.scene && attentionRelay.scene.suppress_keyframes) authoredKeyframes = [];
 
         if (hold === "slow_pan_left") holdVars.x = layoutX - drift;
         else if (hold === "slow_pan_right") holdVars.x = layoutX + drift;
@@ -184,15 +202,21 @@ export function renderHyperframesTimeline() {
         }
 
         clip.querySelectorAll(".support-layer").forEach(function(layer) {
+          var attentionWindow = attentionByDomId.get(layer.id) || null;
+          var attentionStatic = attentionWindow && attentionWindow.mode === "secondary-static";
           var layerStart = beatStart + parseFloat(layer.dataset.layerStart || "0");
           var layerDuration = parseFloat(layer.dataset.layerDuration || Math.max(0.1, beatEnd - layerStart));
           var layerEnd = Math.min(beatEnd, layerStart + Math.max(0.1, layerDuration));
           var layerScale = parseFloat(getComputedStyle(layer).getPropertyValue("--layer-scale") || "1");
           var layerEnter = layer.dataset.layerEnter || "fade";
+          if (attentionStatic) layerEnter = "none";
           var layerExit = layer.dataset.layerExit || "fade";
           var requestedEnterDuration = parseFloat(layer.dataset.layerEnterDuration || "0.4");
           var requestedExitDuration = parseFloat(layer.dataset.layerExitDuration || "0.24");
           var layerEnterDuration = Math.min(requestedEnterDuration, Math.max(0.12, layerEnd - layerStart));
+          if (attentionWindow && attentionWindow.mode === "primary-motion") {
+            layerEnterDuration = Math.min(layerEnterDuration, Math.max(0.01, Number(attentionWindow.end) - Number(attentionWindow.start)));
+          }
           var linesCarryEnter = layerEnter === "rise_lines" || layerEnter === "stagger_list";
           if (linesCarryEnter) layerEnterDuration = Math.min(layerEnterDuration, 0.26);
           var layerExitDuration = layerExit === "fade" ? Math.min(requestedExitDuration, Math.max(0, layerEnd - layerStart - layerEnterDuration)) : 0;
@@ -202,21 +226,46 @@ export function renderHyperframesTimeline() {
 
           tl.fromTo(layer, layerFrom, layerTo, layerStart);
 
-          if (layer.classList.contains("text-card")) {
+          if (attentionWindow
+            && attentionWindow.mode === "primary-motion"
+            && layer.classList.contains("prop-layer")) {
+            var focusOpacity = attentionWindow.scene_state === "deemphasized" ? 0.56 : 0.82;
+            var focusSaturation = attentionWindow.scene_state === "deemphasized" ? 0.62 : 0.78;
+            var focusStart = Math.max(beatStart, layerStart - 0.12);
+            var focusEnd = beatStart + Number(attentionWindow.end);
+            tl.to(img, {
+              opacity: focusOpacity,
+              filter: "saturate(" + focusSaturation + ")",
+              duration: 0.18,
+              ease: "power2.out",
+              overwrite: "auto"
+            }, focusStart);
+            if (attentionWindow.release_scene) {
+              tl.to(img, {
+                opacity: 1,
+                filter: "none",
+                duration: 0.22,
+                ease: "power2.inOut",
+                overwrite: "auto"
+              }, focusEnd);
+            }
+          }
+
+          if (layer.classList.contains("text-card") && !attentionStatic) {
             var strategy = layer.dataset.cardOcclusion || "orbit";
             var anchor = layer.dataset.cardAnchor || "right";
             var handoffStart = Math.max(beatStart, layerStart - 0.16);
             var restoreAt = Math.max(handoffStart, layerEnd - Math.max(0.28, layerExitDuration));
             if (strategy === "handoff_hide") {
               tl.to(img, { opacity: 0.14, scale: 0.9, duration: 0.3, ease: "power2.out", overwrite: "auto" }, handoffStart);
-              tl.to(img, { opacity: 1, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              tl.to(img, { opacity: 1, scale: 1, filter: "none", duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             } else if (strategy === "takeover") {
               // Card owns the stage: scene nearly exits, then returns after the board.
               tl.to(img, { opacity: 0.08, scale: 0.82, duration: 0.36, ease: "power2.out", overwrite: "auto" }, handoffStart);
-              tl.to(img, { opacity: 1, scale: 1, duration: 0.32, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              tl.to(img, { opacity: 1, scale: 1, filter: "none", duration: 0.32, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             } else if (strategy === "deemphasize_scene") {
               tl.to(img, { opacity: 0.48, scale: 0.94, duration: 0.28, ease: "power2.out", overwrite: "auto" }, handoffStart);
-              tl.to(img, { opacity: 1, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              tl.to(img, { opacity: 1, scale: 1, filter: "none", duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             } else if (strategy === "orbit" || strategy === "callout") {
               // Rail cards temporarily borrow stage space; keep the resting
               // layout centered before/after the card and clear a readable gutter
@@ -239,7 +288,7 @@ export function renderHyperframesTimeline() {
                 ease: "power2.out",
                 overwrite: "auto"
               }, handoffStart);
-              tl.to(img, { x: layoutX, y: layoutY, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              tl.to(img, { x: layoutX, y: layoutY, scale: 1, filter: "none", duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             } else if (strategy === "shift_scene" || strategy === "split_stage") {
               var cardOnLeft = anchor.indexOf("left") >= 0;
               // Bring rail cards and their scene into one visual group. Split-stage
@@ -247,7 +296,7 @@ export function renderHyperframesTimeline() {
               var shiftMagnitude = strategy === "split_stage" ? 320 : 270;
               var shiftX = cardOnLeft ? shiftMagnitude : -shiftMagnitude;
               tl.to(img, { x: layoutX + shiftX, scale: strategy === "split_stage" ? 0.84 : 0.92, duration: 0.34, ease: "power2.out", overwrite: "auto" }, handoffStart);
-              tl.to(img, { x: layoutX, scale: 1, duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              tl.to(img, { x: layoutX, scale: 1, filter: "none", duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             }
             // Relay: previous same-anchor cards soften so the new arrival owns attention.
             if (layer.dataset.cardRelay === "1") {
@@ -398,6 +447,18 @@ export function renderHyperframesTimeline() {
                 tl.to(marks, { opacity: 1, scale: 1, duration: 0.28, ease: "power3.out", stagger: 0.04 }, typeInAt + 0.1);
               }
             }
+          }
+
+          if (attentionWindow && attentionWindow.overlap_resolved) {
+            var forcedSettleAt = beatStart + Number(attentionWindow.end);
+            tl.set(layer, { opacity: 1, x: 0, y: 0, scale: layerScale }, forcedSettleAt);
+            tl.set(layer.querySelectorAll(".card-title, .card-line, .line-mark, [data-card-decoration]"), {
+              opacity: 1,
+              x: 0,
+              y: 0,
+              scale: 1,
+              rotation: 0
+            }, forcedSettleAt);
           }
 
           if (layerExitDuration > 0) {

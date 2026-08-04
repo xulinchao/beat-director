@@ -49,6 +49,7 @@ import {
   LINE_CHOREO,
 } from "../src/motion-system/card-motion-table.mjs";
 import { renderHyperframesTimeline } from "../src/motion-system/hyperframes-timeline.mjs";
+import { planAttentionRelay } from "../src/motion-system/attention-relay.mjs";
 import {
   fitCardWidth,
   shouldMarkCardLines,
@@ -482,6 +483,114 @@ test("takeover centers and widens; relay stacks same-anchor cards", () => {
   assert.match(timeline, /orbitCardIsVertical/);
   assert.match(timeline, /orbitShiftY = orbitCardOnTop \? 320 : 0/);
   assert.match(timeline, /x: layoutX, y: layoutY, scale: 1/);
+});
+
+test("attention relay derives one primary motion window without schema state", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 5;
+  raw.beats[0].end = 5;
+  raw.beats[0].duration = 5;
+  raw.beats[0].director.visual_job = "process";
+  raw.beats[0].director.energy_band = "medium";
+  raw.beats[0].motion = { hold: "slow_push_in", intensity: 0.28 };
+  raw.beats[0].props = [{
+    id: "tool",
+    type: "symbol",
+    image_file: "assets/props/tool.png",
+    start: 0.8,
+    duration: 3,
+    motion: { enter: "fade_scale", enter_duration: 0.6 },
+  }];
+  raw.beats[0].cards = [{
+    id: "result",
+    type: "concept",
+    lines: ["结果"],
+    start: 1,
+    duration: 3,
+  }];
+  const beat = hydrateStoryboard(raw).beats[0];
+  const before = structuredClone(beat);
+  const plan = planAttentionRelay(beat);
+
+  assert.deepEqual(beat, before);
+  assert.equal("focus_owner" in beat, false);
+  assert.equal(plan.plan_version, "1");
+  assert.equal(plan.scene.effective_hold, "near_still");
+  assert.equal(plan.scene.effective_intensity, 0.08);
+  assert.deepEqual(plan.windows.map((window) => window.owner_ids[0]), ["tool", "result"]);
+  assert.equal(plan.windows[0].end, 1);
+  assert.equal(plan.windows[0].overlap_resolved, true);
+  assert.equal(plan.windows[0].scene_state, "deemphasized");
+  assert.ok(plan.issues.some((issue) => issue.code === "attention_motion_window_truncated"));
+  const clip = renderBeatClip(beat, "enclosed", 0, 1, null, 5, hydrateStoryboard(raw).visual_system);
+  const timeline = renderHyperframesTimeline();
+  assert.match(clip, /data-attention-relay=/);
+  assert.match(clip, /&quot;plan_version&quot;:&quot;1&quot;/);
+  assert.match(timeline, /attentionByDomId/);
+  assert.match(timeline, /attentionStatic/);
+  assert.match(timeline, /effective_hold/);
+  assert.match(timeline, /forcedSettleAt/);
+});
+
+test("attention relay demotes simultaneous entrants and groups an authored cast", () => {
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 4;
+  raw.beats[0].end = 4;
+  raw.beats[0].duration = 4;
+  raw.beats[0].props = [{
+    id: "icon",
+    image_file: "assets/props/icon.png",
+    start: 1,
+    duration: 2,
+  }];
+  raw.beats[0].cards = [{
+    id: "label",
+    type: "concept",
+    lines: ["标签"],
+    start: 1,
+    duration: 2,
+  }];
+  const simultaneous = planAttentionRelay(hydrateStoryboard(raw).beats[0]);
+  assert.equal(simultaneous.windows.find((window) => window.owner_ids[0] === "label").mode, "primary-motion");
+  assert.equal(simultaneous.windows.find((window) => window.owner_ids[0] === "icon").mode, "secondary-static");
+  assert.ok(simultaneous.issues.some((issue) => issue.code === "attention_simultaneous_entry_demoted"));
+
+  raw.beats[0].scene.type = "board";
+  raw.beats[0].scene.image_file = undefined;
+  raw.beats[0].cards = [];
+  raw.beats[0].props = [
+    { id: "a", serves: "cast", image_file: "a.png", start: 0.6, duration: 2 },
+    { id: "b", serves: "cast", image_file: "b.png", start: 0.6, duration: 2 },
+  ];
+  const ensemble = planAttentionRelay(hydrateStoryboard(raw).beats[0]);
+  assert.deepEqual(ensemble.windows[0].owner_ids, ["a", "b"]);
+  assert.equal(ensemble.windows[1].mode, "ensemble-member");
+  assert.ok(!ensemble.issues.some((issue) => issue.code === "attention_simultaneous_entry_demoted"));
+});
+
+test("attention relay blocks authored scene keyframes from competing with support action", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].motion = {
+    keyframes: [{ at: 0.8, duration: 0.6, x: 80, scale: 1.08 }],
+  };
+  raw.beats[0].props = [{
+    id: "action",
+    image_file: "action.png",
+    start: 0.9,
+    duration: 1,
+  }];
+  const storyboard = hydrateStoryboard(raw);
+  const plan = planAttentionRelay(storyboard.beats[0]);
+  assert.equal(plan.scene.suppress_keyframes, true);
+  assert.ok(plan.issues.some((issue) => issue.code === "attention_scene_keyframes_conflict" && issue.severity === "error"));
+  const quality = analyzeStoryboardQuality(storyboard);
+  assert.equal(quality.blocking, true);
+  assert.ok(quality.issues.some((issue) => issue.code === "attention_scene_keyframes_conflict"));
+
+  raw.beats[0].motion.keyframes = [{ at: 0.1, duration: 0.3, x: 40, scale: 1.03 }];
+  const sequential = planAttentionRelay(hydrateStoryboard(raw).beats[0]);
+  assert.equal(sequential.scene.suppress_keyframes, false);
+  assert.ok(!sequential.issues.some((issue) => issue.code === "attention_scene_keyframes_conflict"));
 });
 
 test("scene entrance establishes its visual anchor on the exact first frame", () => {
