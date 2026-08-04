@@ -43,6 +43,7 @@ import { planSceneRestAudit, renderSceneRestContactSheet } from "../src/workflow
 import { planKeywordSyncAudit, renderKeywordContactSheet } from "../src/workflows/keyword-sync-audit.mjs";
 import { buildVisualReviewPackage, renderVisualReviewInstructions } from "../src/workflows/visual-review-package.mjs";
 import { planTransitionBoundaryAudit, renderTransitionContactSheet } from "../src/workflows/transition-boundary-audit.mjs";
+import { finalizeVisualAuditCache, planVisualAuditCache, visualAuditHash } from "../src/workflows/visual-audit-cache.mjs";
 import { createEnclosedJobs } from "../src/adapters/enclosed/native-backend.mjs";
 import { ENERGY_BAND_MOTION } from "../src/motion-system/energy-defaults.mjs";
 import {
@@ -584,6 +585,42 @@ test("transition-boundary audit samples only carry and transform cuts", () => {
   assert.match(html, /carry \/ transform 转场边界/);
   assert.match(html, /保留桌面骨架/);
   assert.match(html, /base64,BEFORE/);
+});
+
+test("visual audit cache reuses unchanged beats and invalidates only the edited beat", () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "beat-director-audit-cache-"));
+  fs.writeFileSync(path.join(temp, "beat-1.png"), "one");
+  fs.writeFileSync(path.join(temp, "beat-2.png"), "two");
+  const raw = sampleStoryboard();
+  raw.source.audio_duration = 4;
+  raw.beats = [0, 2].map((start, index) => ({
+    ...structuredClone(raw.beats[0]),
+    beat_id: `beat_00${index + 1}`,
+    start,
+    end: start + 2,
+    duration: 2,
+  }));
+  const storyboard = hydrateStoryboard(raw);
+  const scenePlan = planSceneRestAudit(storyboard);
+  const first = planVisualAuditCache({ root: temp, storyboard, runtimeHash: "runtime-a", scenePlan });
+  assert.deepEqual(first.miss_beat_ids, ["beat_001", "beat_002"]);
+  const previous = finalizeVisualAuditCache(first, {
+    storyboardHash: "board-a",
+    sceneRestAudits: [
+      { beat_id: "beat_001", snapshot: "beat-1.png" },
+      { beat_id: "beat_002", snapshot: "beat-2.png" },
+    ],
+  });
+  const second = planVisualAuditCache({ root: temp, storyboard, runtimeHash: "runtime-a", scenePlan, previous });
+  assert.deepEqual(second.hit_beat_ids, ["beat_001", "beat_002"]);
+  const changed = structuredClone(storyboard);
+  changed.beats[1].intent = "修改第二幕";
+  const partial = planVisualAuditCache({ root: temp, storyboard: changed, runtimeHash: "runtime-a", scenePlan: planSceneRestAudit(changed), previous });
+  assert.deepEqual(partial.hit_beat_ids, ["beat_001"]);
+  assert.deepEqual(partial.miss_beat_ids, ["beat_002"]);
+  const invalidated = planVisualAuditCache({ root: temp, storyboard, runtimeHash: "runtime-b", scenePlan, previous });
+  assert.equal(invalidated.hit_beat_ids.length, 0);
+  assert.equal(visualAuditHash({ b: 2, a: 1 }), visualAuditHash({ a: 1, b: 2 }));
 });
 
 test("keyword-sync audit derives internal Recipe beats without new Schema fields", () => {

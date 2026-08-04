@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
 import { anchorPoint } from "../src/core/html-utils.mjs";
 import { readJson as readStoryboardJson, requireApproval, workspacePaths } from "../src/core/storyboard-io.mjs";
@@ -10,6 +10,7 @@ import { planSceneRestAudit, renderSceneRestContactSheet } from "../src/workflow
 import { planKeywordSyncAudit, renderKeywordContactSheet } from "../src/workflows/keyword-sync-audit.mjs";
 import { buildVisualReviewPackage, renderVisualReviewInstructions } from "../src/workflows/visual-review-package.mjs";
 import { planTransitionBoundaryAudit, renderTransitionContactSheet } from "../src/workflows/transition-boundary-audit.mjs";
+import { finalizeVisualAuditCache, planVisualAuditCache, visualAuditRuntimeHash } from "../src/workflows/visual-audit-cache.mjs";
 
 const root = process.cwd();
 const beatsPath = path.join(root, "storyboard", "beats.json");
@@ -28,7 +29,9 @@ const reviewInstructionsPath = path.join(root, "snapshots", "review-instructions
 const transitionReportPath = path.join(root, "snapshots", "transition-boundary-audit.json");
 const transitionContactSheetPath = path.join(root, "snapshots", "transition-contact-sheet.png");
 let transitionSnapshotDir = path.join(root, "snapshots", "transition-boundary");
+const auditCachePath = path.join(root, "snapshots", "visual-audit-cache.json");
 const workspace = workspacePaths(root);
+const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const WARN_CARD_PRIMARY_RATIO = 0.08;
 const FAIL_CARD_PRIMARY_RATIO = 0.25;
@@ -92,6 +95,14 @@ function roundBox(box) {
 
 function relativeArtifact(file) {
   return path.relative(root, file).replace(/\\/g, "/");
+}
+
+function readOptionalJson(file, fallback) {
+  try {
+    return fs.existsSync(file) ? readStoryboardJson(file) : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 function toBox(rect) {
@@ -646,6 +657,24 @@ const appearancePlan = planFirstAppearanceAudit(storyboard);
 const sceneRestPlan = planSceneRestAudit(storyboard);
 const keywordPlan = planKeywordSyncAudit(storyboard);
 const transitionPlan = planTransitionBoundaryAudit(storyboard);
+const previousCache = readOptionalJson(auditCachePath, null);
+const cachePlan = planVisualAuditCache({
+  root,
+  storyboard,
+  runtimeHash: visualAuditRuntimeHash(repositoryRoot),
+  scenePlan: sceneRestPlan,
+  keywordPlan,
+  appearancePlan,
+  transitionPlan,
+  previous: previousCache,
+});
+const cachedBeatIds = new Set(cachePlan.hit_beat_ids);
+const cachedTransitionIds = new Set(cachePlan.hit_transition_ids);
+const previousTechnicalReport = readOptionalJson(reportPath, { issues: [], warning_count: 0, failure_count: 0 });
+const previousAppearanceReport = readOptionalJson(appearanceReportPath, { audits: [] });
+const previousSceneReport = readOptionalJson(sceneRestReportPath, { snapshots: [] });
+const previousKeywordReport = readOptionalJson(keywordReportPath, { audits: [] });
+const previousTransitionReport = readOptionalJson(transitionReportPath, { audits: [] });
 const assetManifest = readStoryboardJson(workspace.assetManifest);
 const assetQualityByPath = new Map(
   (assetManifest.assets || []).map((asset) => [asset.path, asset.quality || null]),
@@ -656,20 +685,59 @@ if (!fs.existsSync(htmlPath)) {
   process.exit(1);
 }
 
+const requiredReviewOutputs = [
+  reportPath,
+  appearanceReportPath,
+  sceneRestReportPath,
+  sceneRestContactSheetPath,
+  keywordReportPath,
+  keywordContactSheetPath,
+  transitionReportPath,
+  transitionContactSheetPath,
+  reviewPackagePath,
+  reviewInstructionsPath,
+];
+const exactCacheHit = previousCache?.storyboard_sha256 === approvalStatus.currentHash
+  && cachePlan.miss_beat_ids.length === 0
+  && cachePlan.miss_transition_ids.length === 0
+  && requiredReviewOutputs.every((file) => fs.existsSync(file));
+if (exactCacheHit) {
+  const failureCount = Number(previousTechnicalReport.failure_count || 0);
+  const warningCount = Number(previousTechnicalReport.warning_count || 0);
+  const suffix = warningCount ? `, ${warningCount} warning(s)` : "";
+  console.log(`OK visual audit cache hit for ${beats.length} beats${suffix}; no Chromium launch. Review package: ${relativeArtifact(reviewInstructionsPath)}, ${relativeArtifact(reviewPackagePath)}`);
+  process.exit(failureCount ? 1 : 0);
+}
+
 const { chromium } = await loadPlaywright();
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: canvas.width, height: canvas.height }, deviceScaleFactor: 1 });
-const issues = [];
-const appearanceAudits = [];
-const sceneRestAudits = [];
-const keywordAudits = [];
-const transitionAudits = [];
+const issues = (previousTechnicalReport.issues || [])
+  .filter((issue) => cachedBeatIds.has(issue.beat_id) || cachedTransitionIds.has(issue.audit_id))
+  .map((issue) => ({ ...issue, cache_hit: true }));
+for (const issue of issues) {
+  if (issue.level === "fail") failureCount += 1;
+  if (issue.level === "warn") warningCount += 1;
+}
+const appearanceAudits = (previousAppearanceReport.audits || [])
+  .filter((audit) => cachedBeatIds.has(audit.beat_id))
+  .map((audit) => ({ ...audit, cache_hit: true }));
+const sceneRestAudits = (previousSceneReport.snapshots || [])
+  .filter((audit) => cachedBeatIds.has(audit.beat_id))
+  .map((audit) => ({ ...audit, cache_hit: true }));
+const keywordAudits = (previousKeywordReport.audits || [])
+  .filter((audit) => cachedBeatIds.has(audit.beat_id))
+  .map((audit) => ({ ...audit, cache_hit: true }));
+const transitionAudits = (previousTransitionReport.audits || [])
+  .filter((audit) => cachedTransitionIds.has(audit.audit_id))
+  .map((audit) => ({ ...audit, cache_hit: true }));
 
 try {
   await page.goto(pathToFileURL(htmlPath).href);
   await page.waitForLoadState("load");
 
   for (const beat of beats) {
+    if (cachedBeatIds.has(beat.beat_id)) continue;
     for (const time of sampleTimesForBeat(beat)) {
       await setTimelineTime(page, time);
       const boxes = await collectBoxes(page, beat.beat_id);
@@ -685,6 +753,7 @@ try {
 
   fs.mkdirSync(sceneRestSnapshotDir, { recursive: true });
   for (const snapshot of sceneRestPlan) {
+    if (cachedBeatIds.has(snapshot.beat_id)) continue;
     const captured = await captureSceneRestFrame(page, snapshot);
     sceneRestAudits.push(captured);
     appendTextLayoutIssues(await inspectBeatTextLayout(page, snapshot.beat_id), snapshot.beat_id, snapshot.time, canvas);
@@ -707,6 +776,7 @@ try {
 
   fs.mkdirSync(transitionSnapshotDir, { recursive: true });
   for (const audit of transitionPlan) {
+    if (cachedTransitionIds.has(audit.audit_id)) continue;
     const captured = await captureTransitionBoundary(page, audit);
     transitionAudits.push(captured);
     if (!captured.before.found || !captured.after.found) {
@@ -728,6 +798,7 @@ try {
 
   fs.mkdirSync(keywordSnapshotDir, { recursive: true });
   for (const audit of keywordPlan) {
+    if (cachedBeatIds.has(audit.beat_id)) continue;
     const pre = await captureKeywordState(page, audit, "pre", audit.pre_time);
     const post = await captureKeywordState(page, audit, "post", audit.post_time);
     const expectedText = String(audit.expected.text || "").replace(/\s+/g, " ").trim();
@@ -783,6 +854,7 @@ try {
 
   fs.mkdirSync(appearanceSnapshotDir, { recursive: true });
   for (const audit of appearancePlan) {
+    if (cachedBeatIds.has(audit.beat_id)) continue;
     const pre = await captureAppearanceState(page, audit, "pre", audit.pre_time);
     const post = await captureAppearanceState(page, audit, "post", audit.post_time);
     const passed = pre.found && post.found && !pre.visible && post.visible;
@@ -816,6 +888,13 @@ try {
       }
     }
   }
+
+  const beatOrder = new Map(beats.map((beat, index) => [beat.beat_id, index]));
+  const orderByBeat = (a, b) => (beatOrder.get(a.beat_id) ?? 9999) - (beatOrder.get(b.beat_id) ?? 9999);
+  sceneRestAudits.sort(orderByBeat);
+  keywordAudits.sort((a, b) => orderByBeat(a, b) || String(a.audit_id).localeCompare(String(b.audit_id)));
+  appearanceAudits.sort((a, b) => orderByBeat(a, b) || String(a.audit_id).localeCompare(String(b.audit_id)));
+  transitionAudits.sort((a, b) => Number(a.transition_index || 0) - Number(b.transition_index || 0));
 
   const keywordContactFrames = keywordAudits.map((audit) => ({
     ...audit,
@@ -903,6 +982,13 @@ const technicalReport = {
   transition_contact_sheet: relativeArtifact(transitionContactSheetPath),
   visual_review_package: relativeArtifact(reviewPackagePath),
   review_instructions: relativeArtifact(reviewInstructionsPath),
+  cache: {
+    manifest: relativeArtifact(auditCachePath),
+    hit_beat_ids: cachePlan.hit_beat_ids,
+    rerun_beat_ids: cachePlan.miss_beat_ids,
+    hit_transition_ids: cachePlan.hit_transition_ids,
+    rerun_transition_ids: cachePlan.miss_transition_ids,
+  },
 };
 fs.writeFileSync(reportPath, JSON.stringify(technicalReport, null, 2), "utf8");
 
@@ -927,6 +1013,13 @@ const reviewPackage = buildVisualReviewPackage({
 });
 fs.writeFileSync(reviewPackagePath, JSON.stringify(reviewPackage, null, 2), "utf8");
 fs.writeFileSync(reviewInstructionsPath, renderVisualReviewInstructions(reviewPackage), "utf8");
+fs.writeFileSync(auditCachePath, JSON.stringify(finalizeVisualAuditCache(cachePlan, {
+  storyboardHash: approvalStatus.currentHash,
+  sceneRestAudits,
+  keywordAudits,
+  appearanceAudits,
+  transitionAudits,
+}), null, 2), "utf8");
 
 if (failureCount) {
   console.error(`FAIL visual validation found ${failureCount} failure(s), ${warningCount} warning(s). Report: ${path.relative(root, reportPath)}`);
@@ -934,4 +1027,7 @@ if (failureCount) {
 }
 
 const suffix = warningCount ? `, ${warningCount} warning(s)` : "";
-console.log(`OK visual collision checks for ${beats.length} beats${suffix}; ${sceneRestAudits.length} stable frame(s), ${keywordAudits.length} keyword pair(s), ${transitionAudits.length} transition pair(s), ${appearanceAudits.length} first-appearance pair(s). Review package: ${relativeArtifact(reviewInstructionsPath)}, ${relativeArtifact(reviewPackagePath)}`);
+const cacheSuffix = cachePlan.hit_beat_ids.length
+  ? ` Cache reused ${cachePlan.hit_beat_ids.length} beat(s), reran ${cachePlan.miss_beat_ids.length}.`
+  : "";
+console.log(`OK visual collision checks for ${beats.length} beats${suffix}; ${sceneRestAudits.length} stable frame(s), ${keywordAudits.length} keyword pair(s), ${transitionAudits.length} transition pair(s), ${appearanceAudits.length} first-appearance pair(s).${cacheSuffix} Review package: ${relativeArtifact(reviewInstructionsPath)}, ${relativeArtifact(reviewPackagePath)}`);

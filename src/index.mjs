@@ -70,6 +70,13 @@ export {
   renderTransitionContactSheet,
 } from "./workflows/transition-boundary-audit.mjs";
 export {
+  VISUAL_AUDIT_CACHE_VERSION,
+  finalizeVisualAuditCache,
+  planVisualAuditCache,
+  visualAuditHash,
+  visualAuditRuntimeHash,
+} from "./workflows/visual-audit-cache.mjs";
+export {
   assessCompositionAdherence,
   inspectImageAsset,
   inspectPng,

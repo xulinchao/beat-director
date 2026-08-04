@@ -23,7 +23,8 @@ snapshots/
 ├─ first-appearance/<storyboard-hash>/
 │  └─ 支持层出现前/后帧
 ├─ visual-review-package.json
-└─ review-instructions.zh-CN.md
+├─ review-instructions.zh-CN.md
+└─ visual-audit-cache.json
 ```
 
 ## 每幕稳定帧
@@ -101,6 +102,28 @@ build
 ```
 
 `render` 命令会自动执行视觉校验，但正式出片前仍建议单独运行一次 `validate:visual`，先审接触表再承担完整渲染成本。
+
+## 增量审片缓存
+
+`visual-audit-cache.json` 为每个 Beat 分别记录输入键和实际截图路径。输入键包括：
+
+```text
+审片/渲染运行时代码哈希
++ canvas / visual_system / source
++ 当前 Beat 内容
++ 当前 Beat 资产内容哈希
++ 稳定帧、关键词和首次出现采样计划
+```
+
+再次运行时：
+
+- 完全相同的 storyboard 且所有派生产物仍存在：直接复用整次审片，不启动 Chromium。
+- 只修改部分 Beat：复用其他 Beat 的截图和报告，只 seek、检查并截图变化 Beat。
+- 转场边界只有在前后两个 Beat 的键都未变化时才复用。
+- 全局 CSS、时间轴、组件或验证器代码变化：运行时哈希改变，全部 Beat 自动失效。
+- 图片文件内容改变：引用该图片的 Beat 自动失效。
+
+缓存只复用派生审片证据，不绕过 review、approval 或图片验收，也不会把旧 storyboard 哈希伪装成当前结果。
 
 ## 独立视觉审核包
 
