@@ -52,7 +52,7 @@ export {
   isSignificantStageBias,
   resolveStageRestLayout,
 } from "./core/stage-placement.mjs";
-export { renderChineseReview, renderPrompts } from "./workflows/storyboard-review.mjs";
+export { renderChineseBeatReview, renderChineseReview, renderPrompts } from "./workflows/storyboard-review.mjs";
 export { renderCompositionPlanReport } from "./workflows/composition-plan-report.mjs";
 export { analyzeStyleSignals, recommendStyle } from "./workflows/style-recommendation.mjs";
 export { renderCardContactSheet } from "./workflows/card-contact-sheet.mjs";

@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { checkOpenMontage } from "./upstream-check.mjs";
 import { recommendStyle } from "../workflows/style-recommendation.mjs";
+import { renderChineseBeatReview } from "../workflows/storyboard-review.mjs";
 import { hydrateStoryboard } from "../core/storyboard-hydrate.mjs";
 import {
   planStoryboardCompositions,
@@ -47,6 +48,7 @@ Usage:
   beat-director recommend-style --srt <file.srt> [--theme <theme-id>]
   beat-director recommend-composition --job <visual-job> [--mode enclosed] [--previous <signature,signature>]
   beat-director plan-compositions [--workspace <dir>] [--samples 5]
+  beat-director review-beat --beat <beat_id> [--workspace <dir>]
   beat-director sync [--workspace <dir>]
   beat-director upstream-check [--path <OpenMontage checkout>] [--json]
 `);
@@ -85,6 +87,11 @@ if (command === "help" || command === "--help" || command === "-h") {
     sample_limit: Number(value("--samples", 5)),
   });
   console.log(JSON.stringify(result, null, 2));
+} else if (command === "review-beat") {
+  const beatId = value("--beat");
+  if (!beatId) throw new Error("Provide --beat <beat_id>");
+  const workspace = path.resolve(value("--workspace", process.cwd()));
+  console.log(renderChineseBeatReview(hydrateStoryboard(readStoryboard(workspace)), beatId));
 } else if (command === "upstream-check") {
   const localDefault = String.raw`I:\Project\Git\OpenMontage`;
   const fallback = fs.existsSync(localDefault) ? localDefault : null;

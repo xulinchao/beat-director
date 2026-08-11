@@ -39,7 +39,7 @@ import { listStyleProfiles, styleProfile } from "../src/visual-system/style-regi
 import { compileThemePrompt, resolveThemeContract } from "../src/visual-system/theme-contract.mjs";
 import { visualSystemToCssVariables } from "../src/visual-system/style-bridge.mjs";
 import { recommendStyle } from "../src/workflows/style-recommendation.mjs";
-import { renderChineseReview } from "../src/workflows/storyboard-review.mjs";
+import { renderChineseBeatReview, renderChineseReview } from "../src/workflows/storyboard-review.mjs";
 import { planFirstAppearanceAudit } from "../src/workflows/first-appearance-audit.mjs";
 import { planSceneRestAudit, renderSceneRestContactSheet } from "../src/workflows/scene-rest-audit.mjs";
 import { planKeywordSyncAudit, renderKeywordContactSheet } from "../src/workflows/keyword-sync-audit.mjs";
@@ -1970,6 +1970,24 @@ test("source-tree storyboard keeps global planning separate from ordered beat so
   assert.equal(compiled.sourceTree, true);
   assert.deepEqual(readJson(compiled.path), source);
   assert.equal(storyboardHash(assembled), storyboardHash(source));
+});
+
+test("targeted review keeps a beat edit scoped to its direct neighborhood", () => {
+  const raw = sampleStoryboard();
+  raw.beats.push({
+    ...structuredClone(raw.beats[0]),
+    beat_id: "beat_002",
+    srt_indices: [2],
+    start: 2,
+    end: 4,
+    duration: 2,
+    text: "NEXT BEAT",
+    transition_in: { type: "cut", duration: 0 },
+  });
+  const review = renderChineseBeatReview(hydrateStoryboard(raw), "beat_002");
+  assert.match(review, /目标 Beat：\*\* beat_002/);
+  assert.match(review, /beat_001 → beat_002/);
+  assert.match(review, /NEXT BEAT/);
 });
 
 test("handdrawn integrated page recipe keeps one coherent full-image mother plate", () => {

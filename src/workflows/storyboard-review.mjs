@@ -206,6 +206,17 @@ ${layoutAuditLines(quality)}
   return `${header}${beats.map((beat, index) => renderBeat(storyboard, beat, index)).join("\n---\n\n")}`;
 }
 
+export function renderChineseBeatReview(storyboard, beatId) {
+  const beats = storyboard.beats || [];
+  const index = beats.findIndex((beat) => beat.beat_id === beatId);
+  if (index < 0) throw new Error(`Unknown beat: ${beatId}`);
+  const hash = storyboardHash(storyboard);
+  const start = Math.max(0, index - 1);
+  const end = Math.min(beats.length, index + 2);
+  const scope = beats.slice(start, end);
+  return `# 定向分镜审阅\n\n- **目标 Beat：** ${beatId}\n- **相邻范围：** ${scope.map((beat) => beat.beat_id).join(" → ")}\n- **Storyboard SHA-256：** \`${hash}\`\n\n> 先审目标镜的 visual proposition、文字/卡片载体与前后承接；未包含的 Beat 不应重新成为本次创作上下文。完整批准仍针对同一完整哈希。\n\n---\n\n${scope.map((beat, offset) => renderBeat(storyboard, beat, start + offset)).join("\n---\n\n")}`;
+}
+
 export function renderPrompts(storyboard) {
   const hash = storyboardHash(storyboard);
   const blocks = (storyboard.beats || []).map((beat) => {

@@ -11,6 +11,7 @@
 | [director-system.md](./director-system.md) | Occam 导演脊柱：proposition、unit_plan、continuity 与验收顺序 |
 | [visual-system.md](./visual-system.md) | Preset、token 与组件皮肤的项目级视觉系统 |
 | [style-recommendation.md](./style-recommendation.md) | 题材中立的风格分析与 `visual_system` 推荐流程 |
+| [semantic-directing.md](./semantic-directing.md) | 整段口播的语义单元、视觉载体、静帧优先与卡片决策 |
 | [schema.md](./schema.md) | `beats.json` Schema 1.1 完整字段契约 |
 | [shot-bridge.md](./shot-bridge.md) | `visual_job` 与 `scene.composition` 的薄桥接与构图语法 |
 | [energy-system.md](./energy-system.md) | 六向动能（`energy_direction` + `energy_band`）与 motion 映射 |
