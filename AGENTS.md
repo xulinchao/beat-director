@@ -8,10 +8,10 @@
 Preserve the gated pipeline:
 
 ```text
-SRT/audio -> beats.json -> Chinese review -> explicit approval -> assets -> image acceptance -> HyperFrames -> validation/render
+SRT/audio -> project manifest + beat sources -> compiled beats.json -> Chinese review -> explicit approval -> assets -> image acceptance -> HyperFrames -> validation/render
 ```
 
-`storyboard/beats.json` is canonical. Reviews, prompts, approval records, manifests, HTML, snapshots, reports, and MP4 files are derived artifacts.
+For source-tree workspaces, `storyboard/project.json` plus its ordered `storyboard/beats/*.json` files are canonical. `storyboard/beats.json` is their deterministic compatibility compilation. Legacy flat workspaces may keep `storyboard/beats.json` as their canonical source. Reviews, prompts, approval records, manifests, HTML, snapshots, and MP4 files are derived artifacts.
 
 Every frame has one primary visual anchor and at most one secondary focus. Project rules override generic advice to add decorative elements.
 
@@ -59,7 +59,7 @@ do not use permanent `layout` bias or `slow_push_in` to hide top-heavy art.
 - Do not animate layout properties when transforms suffice.
 - Do not use unseeded randomness, clocks, async timeline creation, or infinite animation loops.
 - Keep renderer paths project-relative.
-- Require `schema_version: "1.1"` on every `beats.json`. Do not read or migrate Schema 1.0.
+- Require `schema_version: "1.1"` on every compiled storyboard/project manifest. Do not read or migrate Schema 1.0.
 - Image prompts are compiled in Chinese labels via `buildShotPrompt()`; do not hand-edit `enclosed-jobs.json` prompts.
 
 ## Knowledge Upstreams
@@ -103,4 +103,4 @@ npm run render
 Do not approve a real user storyboard on the user's behalf.
 Approval authorizes generation for the current storyboard hash; it is not image
 acceptance. Inspect generated primary and sequential assets before build. If
-`beats.json` changes, regenerate the review and require approval again.
+the assembled storyboard changes, regenerate the review and require approval again.

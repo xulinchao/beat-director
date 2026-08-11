@@ -170,6 +170,25 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         text-align: center;
         text-shadow: 0 2px 10px color-mix(in srgb, var(--bd-bg) 88%, transparent);
       }
+      .kinetic-text {
+        z-index: 56;
+        max-width: min(78vw, 1120px);
+        color: var(--bd-fg);
+        font-family: var(--bd-font-heading);
+        font-weight: 800;
+        line-height: .98;
+        letter-spacing: .04em;
+        text-align: center;
+        text-shadow: 0 2px 0 var(--bd-surface), 0 8px 20px color-mix(in srgb, var(--bd-bg) 46%, transparent);
+        transform-origin: center;
+      }
+      .kinetic-text.text-role-emphasis {
+        font-size: clamp(42px, 7vw, 112px);
+      }
+      .kinetic-text.text-role-hero {
+        font-size: clamp(68px, 12vw, 184px);
+        letter-spacing: .08em;
+      }
       .prop-layer {
         max-width: none;
         max-height: 72%;

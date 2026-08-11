@@ -19,7 +19,7 @@ const SUPPORT_DOMINANT_JOBS = new Set([
   "conclude",
 ]);
 
-const KIND_PRIORITY = Object.freeze({ card: 3, prop: 2 });
+const KIND_PRIORITY = Object.freeze({ text: 4, card: 3, prop: 2 });
 
 function finite(value, fallback = 0) {
   const number = Number(value);
@@ -110,6 +110,7 @@ export function planAttentionRelay(beat = {}) {
   const band = resolveEnergyBand(beat.director || {});
   const candidates = [
     ...(beat.props || []).map((layer, index) => candidateFor(beat, layer, "prop", index, band, duration)),
+    ...(beat.text_layers || []).map((layer, index) => candidateFor(beat, layer, "text", index, band, duration)),
     ...(beat.cards || []).map((layer, index) => candidateFor(beat, layer, "card", index, band, duration)),
   ].filter((item) => item.end > item.start);
   candidates.sort((a, b) => a.start - b.start

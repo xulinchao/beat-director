@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
-import { readJson, workspacePaths } from "../src/core/storyboard-io.mjs";
+import { readStoryboard, workspacePaths } from "../src/core/storyboard-io.mjs";
 import { renderCardContactSheet } from "../src/workflows/card-contact-sheet.mjs";
 
 const root = process.cwd();
-const storyboard = hydrateStoryboard(readJson(workspacePaths(root).beats));
+const storyboard = hydrateStoryboard(readStoryboard(root));
 const output = path.join(root, "snapshots", "cards-contact-sheet.html");
 fs.mkdirSync(path.dirname(output), { recursive: true });
 fs.writeFileSync(output, renderCardContactSheet(storyboard.visual_system, {

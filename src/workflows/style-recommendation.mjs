@@ -1,4 +1,4 @@
-import { listThemePacks, themePack } from "../visual-system/theme-packs.mjs";
+import { listStyleProfiles, styleProfile } from "../visual-system/style-registry.mjs";
 
 function countMatches(text, patterns) {
   return patterns.reduce((sum, pattern) => sum + (text.match(pattern)?.length || 0), 0);
@@ -18,6 +18,9 @@ export function analyzeStyleSignals(sourceText = "") {
   const metaphor = countMatches(text, [/像|仿佛|就像|如同|黑洞|窗|桥|门|风|火|水|路|岛/g]);
   const questions = countMatches(text, [/[?？]/g]);
   const evidence = countMatches(text, [/\d+(?:\.\d+)?%?/g, /研究|报告|数据显示|实验|期刊/g]);
+  const quotations = countMatches(text, [/“[^”]{4,}”/g, /原文|引用|他说|她说|这句话/g]);
+  const warnings = countMatches(text, [/警告|风险|当心|不要|危险|代价|后果/g]);
+  const assertions = countMatches(text, [/其实|真正|从来|从不|并不是|不是|就是|必须|没人|没有人/g]);
   const clauses = text.split(/[。！？!?；;]/).filter(Boolean);
   const averageClauseLength = clauses.length ? text.length / clauses.length : text.length;
 
@@ -53,6 +56,9 @@ export function analyzeStyleSignals(sourceText = "") {
     audience,
     imagery_density: imageryDensity,
     evidence_density: clampDial(2 + evidence),
+    quotation_density: clampDial(1 + quotations),
+    warning_density: clampDial(1 + warnings),
+    assertion_density: clampDial(1 + assertions),
     average_clause_length: Number(averageClauseLength.toFixed(1)),
     taste_profile: {
       visual_variance: visualVariance,
@@ -63,11 +69,17 @@ export function analyzeStyleSignals(sourceText = "") {
 }
 
 function rankedThemeIds(signals) {
-  const scores = new Map(listThemePacks().map(({ theme_id }) => [theme_id, 0]));
+  const scores = new Map(listStyleProfiles().map(({ theme_id }) => [theme_id, 0]));
   if (["心理成长", "人文古典"].includes(signals.topic)) scores.set("ink-paper-contemplative", 7);
   if (signals.topic === "故事叙事") scores.set("cut-paper-narrative", 6);
   if (signals.topic === "商业科技" || signals.taste_profile.information_density >= 7) {
     scores.set("neutral-editorial", 8);
+  }
+  if (signals.quotation_density >= 3 || signals.assertion_density >= 3) {
+    scores.set("sparse-paper-editorial", (scores.get("sparse-paper-editorial") || 0) + 7);
+  }
+  if (signals.warning_density >= 4 && signals.taste_profile.information_density <= 5) {
+    scores.set("sparse-paper-editorial", (scores.get("sparse-paper-editorial") || 0) + 2);
   }
   if (signals.imagery_density >= 7) {
     scores.set("cut-paper-narrative", (scores.get("cut-paper-narrative") || 0) + 3);
@@ -83,7 +95,7 @@ export function recommendStyle(sourceText, options = {}) {
   const ranked = requested
     ? [requested, ...rankedThemeIds(signals).filter((id) => id !== requested)]
     : rankedThemeIds(signals);
-  const selected = themePack(ranked[0]);
+  const selected = styleProfile(ranked[0]);
   const designRead = `${signals.audience}的${signals.topic}内容：${signals.tone}，`
     + `视觉意象密度 ${signals.imagery_density}/10，优先采用${selected.label}并保持低装饰和跨镜一致。`;
 
@@ -96,8 +108,9 @@ export function recommendStyle(sourceText, options = {}) {
     recommended_theme_id: selected.theme_id,
     recommended_label: selected.label,
     familiar_references: selected.familiar_references,
+    directing: selected.directing,
     alternatives: ranked.slice(1, 3).map((id) => {
-      const pack = themePack(id);
+      const pack = styleProfile(id);
       return { theme_id: id, label: pack.label, familiar_references: pack.familiar_references };
     }),
     rationale: `根据题材「${signals.topic}」、语气「${signals.tone}」和意象密度选择；用户指定主题时以用户选择为准。`,

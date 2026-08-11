@@ -3,7 +3,7 @@ import { createAssetManifest } from "../src/core/asset-manifest.mjs";
 import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
 import { renderChineseReview, renderPrompts } from "../src/workflows/storyboard-review.mjs";
 import { renderCompositionPlanReport } from "../src/workflows/composition-plan-report.mjs";
-import { readJson, readText, requireApproval, storyboardHash, workspacePaths } from "../src/core/storyboard-io.mjs";
+import { readJson, readStoryboard, readText, requireApproval, storyboardHash, workspacePaths } from "../src/core/storyboard-io.mjs";
 import { renderBeatClip } from "../src/adapters/hyperframes/clips.mjs";
 import { renderHyperframesDocument } from "../src/adapters/hyperframes/document.mjs";
 
@@ -75,7 +75,7 @@ function findAudio(source) {
   return null;
 }
 
-const storyboard = hydrateStoryboard(readJson(paths.beats));
+const storyboard = hydrateStoryboard(readStoryboard(root));
 const requiredArtifacts = [["review", paths.review], ["prompts", paths.prompts], ["asset manifest", paths.assetManifest], ["HTML", paths.html]];
 if (storyboard.directing_plan?.shot_bridge?.enabled) {
   requiredArtifacts.push(["composition plan", paths.compositionPlan]);

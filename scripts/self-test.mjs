@@ -62,7 +62,7 @@ const storyboard = hydrateStoryboard({
   }],
 });
 
-assert.equal(storyboard.beats[0].motion.mode, "layer");
+assert.equal(storyboard.beats[0].motion.mode, "static");
 assert.deepEqual(storyboard.beats[0].caption.motion, { enter: "fade", exit: "fade" });
 
 const reviewA = renderChineseReview(storyboard);

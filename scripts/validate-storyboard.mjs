@@ -19,6 +19,7 @@ import {
   SCENE_TYPES,
   STANDARD_MODES,
   SUPPORT_JOBS,
+  TEXT_ROLES,
   TRANSITIONS,
 } from "../src/core/storyboard-contract.mjs";
 import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
@@ -37,7 +38,7 @@ import {
   VISUAL_JOBS,
 } from "../src/core/shot-bridge.mjs";
 import {
-  readJson,
+  readStoryboard,
   readText,
   STORYBOARD_SCHEMA_VERSION,
   workspacePaths,
@@ -203,7 +204,7 @@ function validateCompositionPlan(plan, beats) {
   }
 }
 
-const raw = readJson(paths.beats);
+const raw = readStoryboard(root);
 const storyboard = hydrateStoryboard(raw);
 const beats = storyboard.beats || [];
 const characters = storyboard.characters || {};
@@ -530,9 +531,25 @@ for (const [index, beat] of beats.entries()) {
     validateSupport(card, beat, cardLabel);
     checkEnum(card.type, CARD_TYPES, `${cardLabel}.type`);
     checkEnum(card.occlusion_strategy, CARD_OCCLUSION_STRATEGIES, `${cardLabel}.occlusion_strategy`);
+    if (card.occlusion_strategy !== "takeover" && card.anchor == null) {
+      fail(`${cardLabel}.anchor is required for a non-takeover reading surface`);
+    }
     if (!card.title && !(card.lines || []).length && !card.text) fail(`${cardLabel} must contain visible copy`);
     if (layerIds.has(card.id)) fail(`${label} has duplicate layer id: ${card.id}`);
     layerIds.add(card.id);
+  }
+  requireArray(beat.text_layers, `${label}.text_layers`);
+  for (const [textIndex, textLayer] of (beat.text_layers || []).entries()) {
+    const textLabel = `${label}.text_layers[${textIndex}]`;
+    validateSupport(textLayer, beat, textLabel);
+    validateStageSlot(textLayer, textLabel);
+    checkEnum(textLayer.role, TEXT_ROLES, `${textLabel}.role`);
+    requireText(textLayer.text, `${textLabel}.text`);
+    if (textLayer.anchor == null && textLayer.layout?.anchor == null) {
+      fail(`${textLabel}.anchor or ${textLabel}.layout.anchor is required`);
+    }
+    if (layerIds.has(textLayer.id)) fail(`${label} has duplicate layer id: ${textLayer.id}`);
+    layerIds.add(textLayer.id);
   }
   for (const [effectIndex, effect] of (beat.effects || []).entries()) {
     const effectLabel = `${label}.effects[${effectIndex}]`;

@@ -483,7 +483,7 @@ export function analyzeStoryboardQuality(storyboard) {
     const props = beat.props || [];
     const cards = beat.cards || [];
     const hasSupport = props.length > 0 || cards.some((card) => {
-      const anchor = card.anchor || (card.occlusion_strategy === "takeover" ? "center" : "right");
+      const anchor = card.anchor || "center";
       return isSideCardAnchor(anchor) || cardClearsPrimary(card);
     });
     const visualMode = beat.visual_mode || storyboard.mode || "enclosed";
@@ -560,7 +560,7 @@ export function analyzeStoryboardQuality(storyboard) {
 
     for (const card of cards) {
       const strategy = String(card.occlusion_strategy || "orbit");
-      const anchor = card.anchor || (strategy === "takeover" ? "center" : "right");
+      const anchor = card.anchor || "center";
       if (!isSideCardAnchor(anchor)) continue;
       if (cardClearsPrimary(card) || strategy === "callout") continue;
       if (strategy === "orbit" && scale > MICRO_SCENE_SCALE_WITH_SUPPORT) {
@@ -699,7 +699,7 @@ export function analyzeStoryboardQuality(storyboard) {
           beat.beat_id,
         );
       }
-      const anchor = card.anchor || (card.occlusion_strategy === "takeover" ? "center" : "right");
+      const anchor = card.anchor || "center";
       const anchorRatio = {
         left: 0.24,
         "left-third": 0.33,
@@ -751,10 +751,10 @@ export function analyzeStoryboardQuality(storyboard) {
       const minGap = cardMinGap(prev.card, band);
       const prevAnchor = prev.card.occlusion_strategy === "takeover"
         ? (prev.card.anchor || "center")
-        : (prev.card.anchor || "right");
+        : (prev.card.anchor || "center");
       const nextAnchor = next.card.occlusion_strategy === "takeover"
         ? (next.card.anchor || "center")
-        : (next.card.anchor || "right");
+        : (next.card.anchor || "center");
       const oppositeRails = new Set([prevAnchor, nextAnchor]);
       // Speech-timed left/right duel is allowed to arrive faster than same-rail machine-gun.
       if (oppositeRails.has("left") && oppositeRails.has("right")) continue;

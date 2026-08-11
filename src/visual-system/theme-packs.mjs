@@ -212,6 +212,66 @@ const THEME_PACKS = Object.freeze({
       ceremonial_frame: "assets/decor/frame-ornate.png",
     },
   },
+  "sparse-paper-editorial": {
+    theme_id: "sparse-paper-editorial",
+    label: "稀疏纸本编辑",
+    familiar_references: ["极简纸本海报", "独立杂志页"],
+    best_for: ["重要概念", "短引用", "克制观点", "单一生活观察"],
+    avoid_for: ["高密度逐项教学", "复杂空间动作", "需要大量图表的解释"],
+    base_preset_id: "paper-explainer",
+    tokens: {
+      colors: {
+        background: "#F7F3EA",
+        foreground: "#1E2020",
+        muted: "#76736D",
+        surface: "#F7F3EA",
+        primary: "#1E2020",
+        accent: "#D14F2A",
+        warning: "#A53624",
+      },
+      shape: { radius: 0, border_px: 0, shadow: "none" },
+      texture: { grain_opacity: 0.06, line_opacity: 0.05 },
+    },
+    taste_profile: {
+      design_read: "一件小事件或一句关键文字在大面积纸本留白中成立，像克制的独立编辑页。",
+      visual_variance: 6,
+      motion_intensity: 3,
+      information_density: 2,
+    },
+    visual_language: {
+      short_style_anchor: "sparse paper editorial composition, one small imageable event, generous quiet negative space, one vivid color accent",
+      palette_discipline: "暖白纸、墨黑和一处高纯度橙红；除非风险信息，否则不增加第二强调色",
+      line_and_shape: "小而清楚的图形或手绘事件，构图不对称但不做 UI 分栏",
+      texture: "可见但克制的扫描纸纤维和轻微油墨不均，不覆盖文字与主体",
+      lighting: "平整纸面，无电影灯光、塑料高光或渐变",
+      negative_space: "70% 左右的留白是阅读与停顿空间，不填充装饰物",
+    },
+    consistency_anchors: [
+      "每个镜头最多一个可图像化事件或主体，留白必须保持安静",
+      "高纯度橙红只标记当前主锚点或文字落点，不成为背景装饰",
+      "排版和图像共享同一纸本基线；不出现右栏信息面板、玻璃拟态或圆角 UI",
+    ],
+    asset_generation: {
+      forbidden_motifs: ["图内文字", "完整风景填满画面", "广告式大标题", "圆角卡片 UI", "霓虹渐变", "写实摄影"],
+      enclosed: {
+        canvas: "1:1 transparent PNG",
+        subject_coverage: "38-58%",
+        negative_space: "at least 38%",
+        edge_language: "small complete ink or paper shapes with deliberate closed contours; never a clipped canvas line",
+        material_language: "matte paper and ink marks only; no glass, chrome, 3D plastic, or airbrush gradients",
+      },
+      full_image: {
+        crop: "complete paper composition with all visible marks ending inside a 7% safe edge",
+        depth: "flat or lightly layered; do not invent environmental depth around a single event",
+      },
+    },
+    overlay_styles: {
+      family: "sparse-paper",
+      title_treatment: "large quiet word or short phrase with one offset accent",
+      border_treatment: "no default border; a single rule only when it establishes reading order",
+      emphasis_treatment: "one orange-red impact mark or underline, never a persistent badge",
+    },
+  },
 });
 
 function clone(value) {

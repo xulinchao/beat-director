@@ -10,6 +10,7 @@ export const LAYER_EXITS = new Set(["none", "fade"]);
 export const TRANSITIONS = new Set(["none", "cut", "crossfade", "push_left", "push_right", "scale_swap"]);
 export const IMAGE_SOURCES = new Set(["generated", "manual", "existing", "reuse"]);
 export const CARD_TYPES = new Set(["concept", "definition", "quote", "contrast", "question", "list", "evidence", "principle", "warning", "closing", "note"]);
+export const TEXT_ROLES = new Set(["emphasis", "hero"]);
 export const CARD_OCCLUSION_STRATEGIES = new Set(["orbit", "handoff_hide", "deemphasize_scene", "shift_scene", "callout", "split_stage", "takeover"]);
 export const EFFECT_TYPES = new Set(["glow", "mist", "pulse", "highlight", "question_mark"]);
 export const SUPPORT_JOBS = new Set(["attention", "memory", "emotion", "relationship", "rhythm", "context"]);
@@ -21,28 +22,29 @@ export const MOTION_PHASES = Object.freeze(["enter", "hold", "emphasis", "exit",
 export function defaultMotion(mode) {
   if (mode === "full-image") {
     return {
-      mode: "camera",
+      mode: "static",
       enter: "fade",
       enter_duration: 0.4,
-      hold: "slow_push_in",
+      hold: "none",
       exit: "none",
       exit_duration: 0.35,
-      intensity: 0.16,
+      intensity: 0,
     };
   }
   return {
-    mode: "layer",
-    enter: "fade_scale",
+    mode: "static",
+    enter: "fade",
     enter_duration: 0.42,
-    hold: "near_still",
+    hold: "none",
     exit: "none",
     exit_duration: 0.35,
-    intensity: 0.12,
+    intensity: 0,
   };
 }
 
 export function defaultLayerMotion(kind) {
   if (kind === "card") return { enter: "reveal", exit: "fade" };
+  if (kind === "text") return { enter: "reveal", exit: "fade" };
   if (kind === "prop") return { enter: "fade", exit: "fade" };
   return { enter: "fade", exit: "fade" };
 }

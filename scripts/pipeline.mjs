@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { approvalStatus, readJson, workspacePaths } from "../src/core/storyboard-io.mjs";
+import { approvalStatus, hasStoryboardSourceTree, readJson, readStoryboard, workspacePaths } from "../src/core/storyboard-io.mjs";
 import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
 import { resolveAssetBackend } from "../src/adapters/asset-router.mjs";
 import { renderChineseReview } from "../src/workflows/storyboard-review.mjs";
@@ -40,12 +40,14 @@ function runHyperframes(args) {
 }
 
 function requireWorkspace() {
-  if (!fs.existsSync(paths.beats)) throw new Error("Run this command from a workspace containing storyboard/beats.json");
+  if (!fs.existsSync(paths.beats) && !hasStoryboardSourceTree(root)) {
+    throw new Error("Run this command from a workspace containing storyboard/project.json or storyboard/beats.json");
+  }
 }
 
 function showStatus() {
   requireWorkspace();
-  const storyboard = hydrateStoryboard(readJson(paths.beats));
+  const storyboard = hydrateStoryboard(readStoryboard(root));
   const status = approvalStatus(root, storyboard);
   const reviewPresent = fs.existsSync(paths.review);
   const reviewCurrent = reviewPresent
@@ -78,6 +80,8 @@ function showStatus() {
 }
 
 requireWorkspace();
+
+if (command !== "status") runNode("compile-storyboard.mjs");
 
 if (command === "review") {
   runNode("validate-storyboard.mjs", ["--allow-missing-assets"]);

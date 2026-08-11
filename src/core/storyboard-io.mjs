@@ -4,6 +4,8 @@ import path from "node:path";
 
 export const STORYBOARD_SCHEMA_VERSION = "1.1";
 export const READABLE_STORYBOARD_SCHEMA_VERSIONS = new Set(["1.1"]);
+export const PROJECT_MANIFEST_FILE = path.join("storyboard", "project.json");
+export const BEAT_SOURCE_DIRECTORY = path.join("storyboard", "beats");
 export const REVIEW_FILE = path.join("storyboard", "review.zh-CN.md");
 export const PROMPTS_FILE = path.join("storyboard", "prompts.md");
 export const COMPOSITION_PLAN_FILE = path.join("storyboard", "composition-plan.zh-CN.md");
@@ -56,6 +58,8 @@ export function workspacePaths(root = process.cwd()) {
   return {
     root,
     beats: path.join(root, "storyboard", "beats.json"),
+    project: path.join(root, PROJECT_MANIFEST_FILE),
+    beatSourceDirectory: path.join(root, BEAT_SOURCE_DIRECTORY),
     review: path.join(root, REVIEW_FILE),
     prompts: path.join(root, PROMPTS_FILE),
     compositionPlan: path.join(root, COMPOSITION_PLAN_FILE),
@@ -65,9 +69,71 @@ export function workspacePaths(root = process.cwd()) {
   };
 }
 
+function assertSourceTreeEntry(entry, index) {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+    throw new Error(`storyboard/project.json beat_files[${index}] must be an object`);
+  }
+  if (typeof entry.beat_id !== "string" || !entry.beat_id.trim()) {
+    throw new Error(`storyboard/project.json beat_files[${index}].beat_id is required`);
+  }
+  if (typeof entry.file !== "string" || !entry.file.trim()) {
+    throw new Error(`storyboard/project.json beat_files[${index}].file is required`);
+  }
+  if (path.isAbsolute(entry.file) || entry.file.split(/[\\/]+/).includes("..")) {
+    throw new Error(`storyboard/project.json beat_files[${index}].file must stay inside storyboard/`);
+  }
+}
+
+export function hasStoryboardSourceTree(root = process.cwd()) {
+  return fs.existsSync(workspacePaths(root).project);
+}
+
+export function readStoryboard(root = process.cwd()) {
+  const paths = workspacePaths(root);
+  if (!hasStoryboardSourceTree(root)) return readJson(paths.beats);
+
+  const project = readJson(paths.project);
+  if (Array.isArray(project.beats)) {
+    throw new Error("storyboard/project.json must not contain beats; use beat_files and storyboard/beats/*.json");
+  }
+  if (!Array.isArray(project.beat_files) || !project.beat_files.length) {
+    throw new Error("storyboard/project.json must contain a non-empty beat_files array");
+  }
+
+  const seenIds = new Set();
+  const beats = project.beat_files.map((entry, index) => {
+    assertSourceTreeEntry(entry, index);
+    if (seenIds.has(entry.beat_id)) {
+      throw new Error(`storyboard/project.json repeats beat_files id: ${entry.beat_id}`);
+    }
+    seenIds.add(entry.beat_id);
+    const file = path.resolve(path.dirname(paths.project), entry.file);
+    const storyboardDirectory = path.resolve(path.dirname(paths.project));
+    if (!file.startsWith(`${storyboardDirectory}${path.sep}`)) {
+      throw new Error(`storyboard/project.json beat_files[${index}].file must stay inside storyboard/`);
+    }
+    if (!fs.existsSync(file)) throw new Error(`Beat source file is missing: ${path.relative(root, file)}`);
+    const beat = readJson(file);
+    if (beat.beat_id !== entry.beat_id) {
+      throw new Error(`Beat source ${path.relative(root, file)} must declare beat_id ${entry.beat_id}`);
+    }
+    return beat;
+  });
+
+  const { beat_files: _beatFiles, ...projectFields } = project;
+  return { ...projectFields, beats };
+}
+
+export function compileStoryboard(root = process.cwd()) {
+  const paths = workspacePaths(root);
+  const storyboard = readStoryboard(root);
+  writeJson(paths.beats, storyboard);
+  return { storyboard, path: paths.beats, sourceTree: hasStoryboardSourceTree(root) };
+}
+
 export function approvalStatus(root = process.cwd(), storyboard = null) {
   const paths = workspacePaths(root);
-  const activeStoryboard = storyboard || readJson(paths.beats);
+  const activeStoryboard = storyboard || readStoryboard(root);
   const currentHash = storyboardHash(activeStoryboard);
   if (!fs.existsSync(paths.approval)) {
     return { approved: false, reason: "missing", currentHash, paths };

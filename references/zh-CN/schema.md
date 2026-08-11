@@ -1,6 +1,28 @@
-# beats.json Schema 1.1
+# Storyboard Schema 1.1
 
-`storyboard/beats.json` 是唯一可编辑的真源。审核 Markdown、prompt、批准记录、manifest、HTML、快照与 MP4 均为派生物。
+新工作区以 `storyboard/project.json` 和其有序引用的 `storyboard/beats/*.json` 为唯一可编辑真源：项目清单保存项目级字段与 Beat 顺序，每个 Beat 文件保存一个完整 Beat。`storyboard/beats.json` 是由 `npm run storyboard:sync`（以及每个非 status 管线命令）确定性编译的兼容文件，不能手改。旧工作区可继续使用单个 `storyboard/beats.json`。审核 Markdown、prompt、批准记录、manifest、HTML、快照与 MP4 均为派生物。
+
+## Source-tree project manifest
+
+```json
+{
+  "schema_version": "1.1",
+  "project_id": "project-name",
+  "source": { "srt_file": "storyboard/srt-input.srt", "audio_file": "audio.mp3", "audio_duration": 39.105 },
+  "canvas": { "width": 1440, "height": 1080, "fps": 30 },
+  "mode": "enclosed",
+  "style_anchor": "Short semantic style name",
+  "style_rationale": "Why it fits this content and production constraint",
+  "style_tradeoffs": ["What improves", "What is deliberately reduced"],
+  "directing_plan": {},
+  "visual_system": {},
+  "beat_files": [
+    { "beat_id": "beat_001", "file": "beats/beat_001.json" }
+  ]
+}
+```
+
+`beat_files` 顺序就是画面、SRT 覆盖、审核和哈希顺序；同一项目不得同时在项目清单写 `beats`。合成后的完整模型仍以 Schema 1.1 校验并参与批准哈希，所以只改一个 Beat 也会使全片批准失效，但定向复审可以只从该 Beat、相邻 Beat 和项目级节奏开始。
 
 ## 项目结构
 
@@ -182,6 +204,7 @@
   },
   "layout": { "anchor": "center", "scale": 0.55, "x": 0, "y": 0 },
   "props": [],
+  "text_layers": [],
   "cards": [],
   "effects": [],
   "caption": { "enabled": false },
@@ -202,6 +225,24 @@
   "transition_in": { "type": "none", "duration": 0 }
 }
 ```
+
+### Text layers and reading surfaces
+
+`text_layers[]` 用于镜头事件中的短句强调或主文案，而不是卡片：
+
+```json
+{
+  "id": "no-one-comes",
+  "role": "emphasis",
+  "text": "没人来",
+  "anchor": "top",
+  "start": 0.7,
+  "duration": 1.1,
+  "motion": { "enter": "slap", "exit": "fade" }
+}
+```
+
+可用 role 是 `emphasis` 和 `hero`。文字层必须声明舞台锚点；它可独立运动，整合生成的场景仍可静止。`cards[]` 只用于需要停下来阅读或检查的引用、定义、列表、对比、警告和证据。非 `takeover` 卡必须显式写 `anchor`，不会再默认落到右侧栏。
 
 Hero Beat 须完整 `shot_spec`。普通 Beat 可省略。
 

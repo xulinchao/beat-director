@@ -10,14 +10,16 @@ description: >-
 
 ## 核心契约
 
-`storyboard/beats.json` 是唯一真源。保持以下门控顺序：
+新项目的真源是 `storyboard/project.json` 加有序的 `storyboard/beats/*.json`；
+`storyboard/beats.json` 是确定性编译出的兼容文件。旧工作区可继续以单个
+`storyboard/beats.json` 为真源。保持以下门控顺序：
 
 ```text
-SRT/音频 → beats.json → 中文 review → 用户明确批准当前哈希
+SRT/音频 → 项目清单 + Beat 源文件 → 编译 beats.json → 中文 review → 用户明确批准当前哈希
 → assets → 人眼验图 → build → validate → validate:visual → render
 ```
 
-不要代用户批准。批准只授权当前 storyboard 哈希生成资产，不代表图片验收；修改 `beats.json` 后必须重新 review 并取得新批准。
+不要代用户批准。批准只授权当前 storyboard 哈希生成资产，不代表图片验收；修改任一项目清单或 Beat 源文件后必须重新 review 并取得新批准。
 
 每帧只有一个主视觉锚点，最多一个次要焦点。微场景、独立道具和卡片各自成层、共享同一 Beat 时间轴；卡片表达结构，不充当逐句字幕。字幕默认保留为外部 SRT。
 
@@ -43,7 +45,7 @@ npm install
 
 | 阶段 | 命令/动作 | 停止条件 |
 |---|---|---|
-| 初稿 | 编辑 `storyboard/beats.json` | Schema 1.1 骨架与“三问”完整 |
+| 初稿 | 编辑 `storyboard/project.json` 与 `storyboard/beats/*.json` | Schema 1.1 骨架与“三问”完整 |
 | 中文审核 | `npm run review` | 用户尚未明确批准时停止生成 |
 | 出图前展开 | 补 `visual_job`、`unit_plan`、continuity、composition、能量带，再次 review | 审核仍有阻塞项时停止 |
 | 批准 | 用户明确授权后运行 `npm run approve` | 不得替用户作决定 |
@@ -51,7 +53,7 @@ npm install
 | 合成 | `npm run build` → `npm run validate` → `npm run validate:visual` | 先看稳定帧、关键词和转场 contact sheet |
 | 出片 | `npm run render` | 视觉问题未修复时停止 |
 
-不要手改派生的 prompts、jobs、manifest、HTML、snapshot 或 report；修改 canonical storyboard 后重新生成。
+不要手改派生的 `beats.json`、prompts、jobs、manifest、HTML、snapshot 或 report；修改真源 storyboard 后重新生成。
 
 ## 写分镜前先审文案
 

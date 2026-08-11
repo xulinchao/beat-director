@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
-import { readJson, requireApproval, workspacePaths } from "../src/core/storyboard-io.mjs";
+import { readStoryboard, requireApproval, workspacePaths } from "../src/core/storyboard-io.mjs";
 import { renderChineseReview } from "../src/workflows/storyboard-review.mjs";
 
 const paths = workspacePaths(process.cwd());
-const storyboard = hydrateStoryboard(readJson(paths.beats));
+const storyboard = hydrateStoryboard(readStoryboard(process.cwd()));
 const status = requireApproval(process.cwd(), storyboard);
 const currentReview = fs.readFileSync(paths.review, "utf8");
 if (currentReview !== renderChineseReview(storyboard)) {

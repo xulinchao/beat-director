@@ -2,11 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
 import { renderChineseReview } from "../src/workflows/storyboard-review.mjs";
-import { fileHash, readJson, storyboardHash, workspacePaths, writeJson } from "../src/core/storyboard-io.mjs";
+import { fileHash, readStoryboard, storyboardHash, workspacePaths, writeJson } from "../src/core/storyboard-io.mjs";
 
 const root = process.cwd();
 const paths = workspacePaths(root);
-const storyboard = hydrateStoryboard(readJson(paths.beats));
+const storyboard = hydrateStoryboard(readStoryboard(root));
 const sourceHash = storyboardHash(storyboard);
 
 if (!fs.existsSync(paths.review)) {

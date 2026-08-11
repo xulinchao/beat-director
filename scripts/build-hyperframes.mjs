@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
-import { readJson, requireApproval, storyboardHash, workspacePaths } from "../src/core/storyboard-io.mjs";
+import { readJson, readStoryboard, requireApproval, storyboardHash, workspacePaths } from "../src/core/storyboard-io.mjs";
 import { renderBeatClip } from "../src/adapters/hyperframes/clips.mjs";
 import { renderHyperframesDocument } from "../src/adapters/hyperframes/document.mjs";
 
@@ -10,7 +10,7 @@ const paths = workspacePaths(root);
 const beatsPath = paths.beats;
 const outputPath = path.join(root, "index.html");
 
-const storyboard = hydrateStoryboard(readJson(beatsPath));
+const storyboard = hydrateStoryboard(readStoryboard(root));
 const beats = storyboard.beats || [];
 
 if (!beats.length) {

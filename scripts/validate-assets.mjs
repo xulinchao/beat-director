@@ -1,9 +1,9 @@
 import { validateStoryboardAssets } from "../src/core/asset-quality.mjs";
 import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
-import { readJson, workspacePaths } from "../src/core/storyboard-io.mjs";
+import { readStoryboard, workspacePaths } from "../src/core/storyboard-io.mjs";
 
 const root = process.cwd();
-const storyboard = hydrateStoryboard(readJson(workspacePaths(root).beats));
+const storyboard = hydrateStoryboard(readStoryboard(root));
 const result = validateStoryboardAssets(root, storyboard);
 
 for (const issue of result.issues) {

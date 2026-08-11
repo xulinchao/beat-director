@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
 import { anchorPoint } from "../src/core/html-utils.mjs";
-import { readJson as readStoryboardJson, requireApproval, workspacePaths } from "../src/core/storyboard-io.mjs";
+import { readJson as readStoryboardJson, readStoryboard, requireApproval, workspacePaths } from "../src/core/storyboard-io.mjs";
 import { planFirstAppearanceAudit } from "../src/workflows/first-appearance-audit.mjs";
 import { planSceneRestAudit, renderSceneRestContactSheet } from "../src/workflows/scene-rest-audit.mjs";
 import { planKeywordSyncAudit, renderKeywordContactSheet } from "../src/workflows/keyword-sync-audit.mjs";
@@ -13,7 +13,6 @@ import { planTransitionBoundaryAudit, renderTransitionContactSheet } from "../sr
 import { finalizeVisualAuditCache, planVisualAuditCache, visualAuditRuntimeHash } from "../src/workflows/visual-audit-cache.mjs";
 
 const root = process.cwd();
-const beatsPath = path.join(root, "storyboard", "beats.json");
 const htmlPath = path.join(root, "index.html");
 const reportPath = path.join(root, "snapshots", "visual-collisions.json");
 const appearanceReportPath = path.join(root, "snapshots", "first-appearance-audit.json");
@@ -233,6 +232,13 @@ async function collectBoxes(page, beatId) {
       attrs: attrs(node, ["data-layer-start", "data-layer-duration"]),
       box: box(node),
     }));
+    const texts = [...clip.querySelectorAll(".kinetic-text")].filter(visible).map((node, index) => ({
+      kind: "text",
+      index,
+      id: node.id || `text_${index}`,
+      attrs: attrs(node, ["data-text-role", "data-layer-start", "data-layer-duration"]),
+      box: box(node),
+    }));
     const effects = [...clip.querySelectorAll(".effect-layer")].filter(visible).map((node, index) => ({
       kind: "effect",
       index,
@@ -244,6 +250,7 @@ async function collectBoxes(page, beatId) {
       primary: primary ? { kind: "primary", box: box(primary) } : null,
       cards,
       props,
+      texts,
       effects,
     };
   }, beatId);
@@ -427,7 +434,7 @@ async function inspectBeatTextLayout(page, beatId) {
 
     const clip = document.getElementById(id);
     if (!clip) return [];
-    const selector = ".text-card .card-title, .text-card .card-line, .text-card .bd-number-value, .text-card .bd-number-unit, .caption-layer";
+    const selector = ".text-card .card-title, .text-card .card-line, .text-card .bd-number-value, .text-card .bd-number-unit, .caption-layer, .kinetic-text";
     return [...clip.querySelectorAll(selector)].filter((node) => effectiveVisible(node)).map((node, index) => {
       const style = getComputedStyle(node);
       const rect = node.getBoundingClientRect();
@@ -603,7 +610,34 @@ function checkSample({ beat, time, boxes, canvas, assetQuality }) {
     }
   }
 
-  const supports = [...boxes.cards.map((item, index) => ({ ...item, label: `card[${index}]` })), ...boxes.props.map((item, index) => ({ ...item, label: `prop[${index}]` }))];
+  for (const [index, text] of boxes.texts.entries()) {
+    const textBox = toBox(text.box);
+    const overlapTextRatio = ratio(area(intersection(textBox, primary)), area(textBox));
+    const detail = {
+      beat_id: beat.beat_id,
+      time: round(time),
+      layer: `text[${index}]`,
+      role: text.attrs["data-text-role"] || "emphasis",
+      overlap_text_ratio: round(overlapTextRatio),
+      text_box: roundBox(textBox),
+      primary_collision_box: roundBox(primary),
+    };
+    if (!inCanvas(textBox, canvas)) {
+      issues.push(fail(`${beat.beat_id} text[${index}] is outside canvas at ${round(time)}s`, detail));
+    }
+    if (area(intersection(textBox, caption)) > 0) {
+      issues.push(fail(`${beat.beat_id} text[${index}] enters caption safe area at ${round(time)}s`, detail));
+    }
+    if (overlapTextRatio > WARN_CARD_PRIMARY_RATIO) {
+      issues.push(warn(`${beat.beat_id} text[${index}] overlaps the primary action at ${round(time)}s`, detail));
+    }
+  }
+
+  const supports = [
+    ...boxes.cards.map((item, index) => ({ ...item, label: `card[${index}]` })),
+    ...boxes.props.map((item, index) => ({ ...item, label: `prop[${index}]` })),
+    ...boxes.texts.map((item, index) => ({ ...item, label: `text[${index}]` })),
+  ];
   // Relay stacks: same-anchor mini-cards with previous softened count as one secondary focus.
   const relayCards = supports.filter((item) => item.kind === "card" && item.attrs?.["data-card-relay"] === "1");
   const nonRelay = supports.filter((item) => !(item.kind === "card" && item.attrs?.["data-card-relay"] === "1"));
@@ -652,7 +686,7 @@ function checkSample({ beat, time, boxes, canvas, assetQuality }) {
   return issues;
 }
 
-const storyboard = hydrateStoryboard(readStoryboardJson(beatsPath));
+const storyboard = hydrateStoryboard(readStoryboard(root));
 const approvalStatus = requireApproval(root, storyboard);
 appearanceSnapshotDir = path.join(appearanceSnapshotDir, approvalStatus.currentHash.slice(0, 12));
 sceneRestSnapshotDir = path.join(sceneRestSnapshotDir, approvalStatus.currentHash.slice(0, 12));

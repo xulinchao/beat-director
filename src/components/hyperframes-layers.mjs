@@ -125,7 +125,7 @@ export function fitCardWidth(card, lines = []) {
 function defaultCardAnchor(card, _beat = {}) {
   if (card.occlusion_strategy === "takeover") return "center";
   if (card.anchor) return card.anchor;
-  return "right";
+  return "center";
 }
 
 function cardStageStyle(anchor, x = 0, y = 0, takeover = false) {
@@ -430,7 +430,7 @@ export function renderCardLayer(card, beat, stage = null, options = {}) {
   const frameSrc = !directCardTypes.has(String(card.type || "concept")) && ceremonial && options.ceremonialFrame
     ? String(options.ceremonialFrame)
     : "";
-  const anchor = stage?.anchor || (takeover ? (card.anchor || "center") : (card.anchor || "right"));
+  const anchor = stage?.anchor || (takeover ? (card.anchor || "center") : (card.anchor || "center"));
   const x = stage ? stage.x : card.x;
   const y = stage ? stage.y : card.y;
   const markAttr = marked ? ` data-card-marked="1"` : "";
@@ -569,6 +569,16 @@ export function renderPropLayer(prop, beat, options = {}) {
     ? `translate:none;margin-left:${-resolvedWidth / 2}px;margin-top:${-resolvedWidth / 2}px;`
     : "";
   return `        <img id="${escapeAttr(beat.beat_id)}-${escapeAttr(prop.id)}" class="support-layer prop-layer ${escapeAttr(prop.type || "prop")}" data-component="prop" data-layer-kind="prop" data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(prop.motion?.enter || "fade")}" data-layer-enter-duration="${Number(prop.motion?.enter_duration ?? 0.38)}" data-layer-enter-ease="${escapeAttr(prop.motion?.enter_ease || "power3.out")}" data-layer-exit="${escapeAttr(prop.motion?.exit || "fade")}" data-layer-exit-duration="${Number(prop.motion?.exit_duration ?? 0.22)}" src="${escapeAttr(prop.image_file)}" alt="" style="${stageStyle}${fixedCentering}width:${cssLength(prop.width, inferredWidth)};height:auto;--layer-scale:${Number.isFinite(scale) ? scale : 1};">`;
+}
+
+export function renderTextLayer(textLayer, beat) {
+  const timing = layerTiming(textLayer, beat);
+  const role = String(textLayer.role || "emphasis");
+  const scale = Number(textLayer.scale ?? textLayer.layout?.scale ?? 1);
+  const anchor = textLayer.anchor || textLayer.layout?.anchor || "center";
+  const x = textLayer.x ?? textLayer.layout?.x;
+  const y = textLayer.y ?? textLayer.layout?.y;
+  return `        <div id="${escapeAttr(beat.beat_id)}-${escapeAttr(textLayer.id)}" class="support-layer kinetic-text text-role-${escapeAttr(role)}" data-component="kinetic-text" data-layer-kind="text" data-text-role="${escapeAttr(role)}" data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(textLayer.motion?.enter || "reveal")}" data-layer-enter-duration="${Number(textLayer.motion?.enter_duration ?? 0.36)}" data-layer-enter-ease="${escapeAttr(textLayer.motion?.enter_ease || "power3.out")}" data-layer-exit="${escapeAttr(textLayer.motion?.exit || "fade")}" data-layer-exit-duration="${Number(textLayer.motion?.exit_duration ?? 0.2)}" style="${anchorStyle(anchor, x, y)}--layer-scale:${Number.isFinite(scale) ? scale : 1};">${escapeAttr(textLayer.text)}</div>`;
 }
 
 export function renderEffectLayer(effect, beat) {

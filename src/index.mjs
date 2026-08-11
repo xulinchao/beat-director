@@ -1,6 +1,9 @@
 export {
   approvalStatus,
+  compileStoryboard,
+  hasStoryboardSourceTree,
   READABLE_STORYBOARD_SCHEMA_VERSIONS,
+  readStoryboard,
   requireApproval,
   STORYBOARD_SCHEMA_VERSION,
   storyboardHash,
@@ -89,6 +92,7 @@ export {
   visualPreset,
 } from "./visual-system/presets.mjs";
 export { listThemePacks, themePack } from "./visual-system/theme-packs.mjs";
+export { hasStyleProfile, listStyleProfiles, styleProfile } from "./visual-system/style-registry.mjs";
 export {
   HANDDRAWN_INTEGRATED_PAGE_RECIPE_ID,
   HANDDRAWN_LAYERED_ENCLOSED_RECIPE_ID,

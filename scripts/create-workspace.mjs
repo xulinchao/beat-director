@@ -35,6 +35,7 @@ if (fs.existsSync(workspaceRoot)) throw new Error(`Workspace already exists: ${w
 const audioName = `audio${path.extname(audioSource).toLowerCase() || ".bin"}`;
 for (const directory of [
   "storyboard",
+  "storyboard/beats",
   "assets/scenes",
   "assets/characters",
   "assets/props",
@@ -61,6 +62,7 @@ const packageJson = {
   },
   scripts: {
     status: `node ${JSON.stringify(path.relative(workspaceRoot, path.join(repositoryRoot, "scripts", "pipeline.mjs")).replaceAll("\\", "/"))} status`,
+    "storyboard:sync": `node ${JSON.stringify(path.relative(workspaceRoot, path.join(repositoryRoot, "scripts", "compile-storyboard.mjs")).replaceAll("\\", "/"))}`,
     review: `node ${JSON.stringify(path.relative(workspaceRoot, path.join(repositoryRoot, "scripts", "pipeline.mjs")).replaceAll("\\", "/"))} review`,
     approve: `node ${JSON.stringify(path.relative(workspaceRoot, path.join(repositoryRoot, "scripts", "pipeline.mjs")).replaceAll("\\", "/"))} approve`,
     "assets:plan": `node ${JSON.stringify(path.relative(workspaceRoot, path.join(repositoryRoot, "scripts", "pipeline.mjs")).replaceAll("\\", "/"))} assets-plan`,
@@ -82,4 +84,4 @@ console.log(`Created ${workspaceRoot}`);
 console.log(`SRT: storyboard/srt-input.srt`);
 console.log(`Audio: ${audioName}`);
 console.log(`Audio duration: ${Number.isFinite(duration) ? duration.toFixed(3) : "unavailable; verify before writing beats.json"}`);
-console.log("Next: generate storyboard/beats.json, then run npm run review.");
+console.log("Next: author storyboard/project.json and storyboard/beats/*.json, then run npm run review.");

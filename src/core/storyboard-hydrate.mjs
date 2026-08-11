@@ -83,6 +83,7 @@ export function hydrateBeat(beat, projectMode = "enclosed", index = 0, visualSys
       type: sceneType,
     },
     props: (beat.props || []).map((item) => hydrateLayer(item, "prop", director)),
+    text_layers: (beat.text_layers || []).map((item) => hydrateLayer(item, "text", director)),
     cards: (beat.cards || []).map((item) => hydrateLayer(item, "card", director)),
     effects: (beat.effects || []).map((item) => hydrateLayer(item, "effect", director)),
     caption: {

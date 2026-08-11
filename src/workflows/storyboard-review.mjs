@@ -31,6 +31,9 @@ function layerRows(beat) {
     const copy = [card.title, ...(card.lines || []), card.text].filter(Boolean).join("｜");
     rows.push(`| 文字卡 | ${inline(card.id)} | ${inline(copy)} | ${seconds(card.start || 0)}–${seconds((card.start || 0) + (card.duration || beat.duration))} | ${inline(card.motion?.enter || "reveal")} / ${inline(card.motion?.exit || "fade")} |`);
   }
+  for (const textLayer of beat.text_layers || []) {
+    rows.push(`| 动态文字 | ${inline(textLayer.id)} | ${inline(`${textLayer.role}: ${textLayer.text}`)} | ${seconds(textLayer.start || 0)}–${seconds((textLayer.start || 0) + (textLayer.duration || beat.duration))} | ${inline(textLayer.motion?.enter || "reveal")} / ${inline(textLayer.motion?.exit || "fade")} |`);
+  }
   for (const effect of beat.effects || []) {
     rows.push(`| 效果 | ${inline(effect.id)} | ${inline(`${effect.type || "effect"} → ${effect.target || "scene"}`)} | ${seconds(effect.start || 0)}–${seconds((effect.start || 0) + (effect.duration || beat.duration))} | ${inline(effect.motion?.enter || "fade")} / ${inline(effect.motion?.exit || "fade")} |`);
   }

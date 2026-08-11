@@ -10,6 +10,7 @@ import {
   planStoryboardCompositions,
   recommendCompositionPlans,
 } from "../core/shot-bridge.mjs";
+import { readStoryboard } from "../core/storyboard-io.mjs";
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(moduleDir, "..", "..");
@@ -46,6 +47,7 @@ Usage:
   beat-director recommend-style --srt <file.srt> [--theme <theme-id>]
   beat-director recommend-composition --job <visual-job> [--mode enclosed] [--previous <signature,signature>]
   beat-director plan-compositions [--workspace <dir>] [--samples 5]
+  beat-director sync [--workspace <dir>]
   beat-director upstream-check [--path <OpenMontage checkout>] [--json]
 `);
 }
@@ -76,8 +78,7 @@ if (command === "help" || command === "--help" || command === "-h") {
   console.log(JSON.stringify(result, null, 2));
 } else if (command === "plan-compositions") {
   const workspace = path.resolve(value("--workspace", process.cwd()));
-  const beatsFile = path.join(workspace, "storyboard", "beats.json");
-  const storyboard = hydrateStoryboard(JSON.parse(fs.readFileSync(beatsFile, "utf8")));
+  const storyboard = hydrateStoryboard(readStoryboard(workspace));
   const result = planStoryboardCompositions(storyboard, {
     candidate_limit: Number(value("--candidates", 12)),
     beam_width: Number(value("--beam-width", 48)),
@@ -97,6 +98,9 @@ if (command === "help" || command === "--help" || command === "-h") {
     console.log(`Selected files: ${result.selected_files.length - result.missing_files.length}/${result.selected_files.length} present`);
     console.log("Copied files: 0 (read-only reference)");
   }
+} else if (command === "sync") {
+  const workspace = path.resolve(value("--workspace", process.cwd()));
+  runNode("scripts/compile-storyboard.mjs", [], workspace);
 } else if (new Set(["status", "review", "approve", "assets-plan", "assets", "build", "validate", "cards", "check", "render"]).has(command)) {
   const workspace = path.resolve(value("--workspace", process.cwd()));
   const pipelineArgs = withoutOption("--workspace");

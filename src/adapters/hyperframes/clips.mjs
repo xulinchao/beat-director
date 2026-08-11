@@ -5,6 +5,7 @@ import {
   renderCardLayer,
   renderEffectLayer,
   renderPropLayer,
+  renderTextLayer,
   resolveCardStageLayout,
 } from "../../components/hyperframes-layers.mjs";
 
@@ -123,6 +124,9 @@ export function renderBeatClip(
   const props = propItems
     .map((prop) => renderPropLayer(prop, beat, { layoutOffsetX: boardPropOffsetX }))
     .join("\n");
+  const textLayers = (beat.text_layers || [])
+    .map((textLayer) => renderTextLayer(textLayer, beat))
+    .join("\n");
   const cardLayouts = resolveCardStageLayout(beat.cards || [], beat);
   const ceremonialFrame = visualSystem?.overlay_styles?.ceremonial_frame || null;
   const cards = (beat.cards || [])
@@ -130,7 +134,7 @@ export function renderBeatClip(
     .join("\n");
   const effects = (beat.effects || []).map((effect) => renderEffectLayer(effect, beat)).join("\n");
   const caption = renderCaption(beat);
-  const support = [effects, props, cards, caption].filter(Boolean).join("\n");
+  const support = [effects, props, textLayers, cards, caption].filter(Boolean).join("\n");
   const clipKind = isBoard ? "board-clip" : enclosed ? "enclosed-clip" : "full-image-clip";
 
   return `      <!-- ${beat.beat_id}: narration ${number(beat.start)} - ${number(beat.end)} -->

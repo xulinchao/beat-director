@@ -18,6 +18,17 @@
 
 用户明确指定主题时锁定选择。主题包解析后的完整 `visual_system` 快照进入 `beats.json`，主题注册表不是第二真源。
 
+## 导演画像注册表
+
+主题不只是一组 Prompt 色板。每个稳定主题 ID 还要在
+`src/visual-system/style-registry.mjs` 声明一个导演画像：它更适合承载
+人物动作、空间关系、文字主视觉或阅读容器中的哪一种，并分别说明
+`caption`、`emphasis`、`hero_text`、`reading_surface` 的职责。
+
+这个注册表只帮助选择和审核；不得把它扩展成新的 `beats.json` 字段。
+卡片不是主题的默认 overlay：只有内容需要停留阅读、比较或检查时，才
+按该主题的 `reading_surface` 倾向决定是否使用。
+
 ## Prompt 传播
 
 不要把一整段长风格说明机械粘贴到每个 Prompt。每条 Prompt 应包含：

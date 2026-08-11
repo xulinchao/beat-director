@@ -5,7 +5,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import test from "node:test";
 import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
-import { storyboardHash } from "../src/core/storyboard-io.mjs";
+import { compileStoryboard, readJson, readStoryboard, storyboardHash } from "../src/core/storyboard-io.mjs";
 import { analyzePromptSet, buildShotPrompt } from "../src/core/shot-prompt-builder.mjs";
 import {
   assessCompositionAdherence,
@@ -35,6 +35,7 @@ import {
 import { renderHyperframesStyles } from "../src/visual-system/hyperframes-style.mjs";
 import { listVisualPresets, resolveVisualSystem } from "../src/visual-system/presets.mjs";
 import { listThemePacks } from "../src/visual-system/theme-packs.mjs";
+import { listStyleProfiles, styleProfile } from "../src/visual-system/style-registry.mjs";
 import { compileThemePrompt, resolveThemeContract } from "../src/visual-system/theme-contract.mjs";
 import { visualSystemToCssVariables } from "../src/visual-system/style-bridge.mjs";
 import { recommendStyle } from "../src/workflows/style-recommendation.mjs";
@@ -89,6 +90,7 @@ import {
   shouldMarkCardLines,
   renderCardLayer,
   renderPropLayer,
+  renderTextLayer,
   resolveCardDensity,
   resolveCardPaperMotif,
   resolveCardStageLayout,
@@ -410,6 +412,7 @@ test("collection cards auto-mark and widen instead of clipping single-line copy"
     type: "contrast",
     title: "对比",
     lines: ["A", "B"],
+    anchor: "right",
     start: 0,
     duration: 2,
   }, { beat_id: "beat_compare", duration: 2 });
@@ -485,7 +488,7 @@ test("takeover centers and widens; relay stacks same-anchor cards", () => {
     scene: { composition: { balance: { x: 0.4, y: 0 } } },
   });
   // Card rails are stage topology — composition.balance must not flip the default.
-  assert.equal(opposite.get("opposite").anchor, "right");
+  assert.equal(opposite.get("opposite").anchor, "center");
 
   const authoredLeft = resolveCardStageLayout([
     { id: "left", type: "contrast", lines: ["a"], anchor: "left", start: 0, duration: 2 },
@@ -1898,7 +1901,15 @@ test("style recommendation is topic-neutral and resolves theme packs", () => {
   const technology = recommendStyle("AI 系统通过数据和算法提升团队流程效率，报告显示节省 32%。");
   assert.equal(psychology.recommended_theme_id, "ink-paper-contemplative");
   assert.equal(technology.recommended_theme_id, "neutral-editorial");
-  assert.equal(listThemePacks().length, 4);
+  assert.equal(listThemePacks().length, 5);
+  assert.equal(listStyleProfiles().length, 5);
+  const sparse = styleProfile("sparse-paper-editorial");
+  assert.equal(sparse.directing.scene_priority, "type-and-anchor");
+  assert.match(sparse.directing.text_roles.reading_surface, /阅读/);
+
+  const assertion = recommendStyle("真正困难的不是开始，而是承认没有人会替你完成。");
+  assert.equal(assertion.recommended_theme_id, "sparse-paper-editorial");
+  assert.equal(assertion.directing.text_roles.emphasis.includes("动作回声"), true);
 
   const raw = sampleStoryboard();
   raw.visual_system = {
@@ -1914,6 +1925,51 @@ test("style recommendation is topic-neutral and resolves theme packs", () => {
   assert.equal(resolved.visual_system.tokens.colors.primary, "#1D2B3A");
   assert.equal(resolved.visual_system.tokens.colors.accent, "#C4382B");
   assert.equal(resolved.visual_system.tokens.shape.radius, 0);
+});
+
+test("kinetic emphasis text is a layer, not a default card rail", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].text_layers = [{
+    id: "no-one-comes",
+    role: "emphasis",
+    text: "NO ONE COMES",
+    anchor: "top",
+    start: 0.7,
+    duration: 1.1,
+    motion: { enter: "slap", exit: "fade" },
+  }];
+  const beat = hydrateStoryboard(raw).beats[0];
+  const html = renderTextLayer(beat.text_layers[0], beat);
+  assert.match(html, /kinetic-text text-role-emphasis/);
+  assert.match(html, /data-layer-kind="text"/);
+  assert.match(html, /NO ONE COMES/);
+  assert.doesNotMatch(html, /text-card/);
+  const relay = planAttentionRelay(beat);
+  assert.equal(relay.windows[0].owner_kind, "text");
+});
+
+test("source-tree storyboard keeps global planning separate from ordered beat sources", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "beat-director-source-tree-"));
+  const storyboardDirectory = path.join(root, "storyboard");
+  const beatsDirectory = path.join(storyboardDirectory, "beats");
+  fs.mkdirSync(beatsDirectory, { recursive: true });
+  const source = sampleStoryboard();
+  const { beats, ...project } = source;
+  project.beat_files = beats.map((beat) => ({
+    beat_id: beat.beat_id,
+    file: `beats/${beat.beat_id}.json`,
+  }));
+  fs.writeFileSync(path.join(storyboardDirectory, "project.json"), `${JSON.stringify(project, null, 2)}\n`, "utf8");
+  for (const beat of beats) {
+    fs.writeFileSync(path.join(beatsDirectory, `${beat.beat_id}.json`), `${JSON.stringify(beat, null, 2)}\n`, "utf8");
+  }
+
+  const assembled = readStoryboard(root);
+  assert.deepEqual(assembled, source);
+  const compiled = compileStoryboard(root);
+  assert.equal(compiled.sourceTree, true);
+  assert.deepEqual(readJson(compiled.path), source);
+  assert.equal(storyboardHash(assembled), storyboardHash(source));
 });
 
 test("handdrawn integrated page recipe keeps one coherent full-image mother plate", () => {
