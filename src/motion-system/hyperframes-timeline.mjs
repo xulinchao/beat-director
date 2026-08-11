@@ -261,18 +261,19 @@ export function renderHyperframesTimeline() {
           if (layer.classList.contains("text-card") && !attentionStatic) {
             var strategy = layer.dataset.cardOcclusion || "orbit";
             var anchor = layer.dataset.cardAnchor || "right";
+            var preserveFullImage = clip.classList.contains("full-image-clip");
             var handoffStart = Math.max(beatStart, layerStart - 0.16);
             var restoreAt = Math.max(handoffStart, layerEnd - Math.max(0.28, layerExitDuration));
             if (strategy === "handoff_hide") {
-              tl.to(img, { opacity: 0.14, scale: 0.9, duration: 0.3, ease: "power2.out", overwrite: "auto" }, handoffStart);
-              tl.to(img, { opacity: 1, scale: 1, filter: "none", duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              tl.to(img, { opacity: preserveFullImage ? 0.34 : 0.14, scale: preserveFullImage ? 1.012 : 0.9, duration: 0.3, ease: "power2.out", overwrite: "auto" }, handoffStart);
+              tl.to(img, { opacity: 1, scale: 1.012, filter: "none", duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             } else if (strategy === "takeover") {
               // Card owns the stage: scene nearly exits, then returns after the board.
-              tl.to(img, { opacity: 0.08, scale: 0.82, duration: 0.36, ease: "power2.out", overwrite: "auto" }, handoffStart);
-              tl.to(img, { opacity: 1, scale: 1, filter: "none", duration: 0.32, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              tl.to(img, { opacity: preserveFullImage ? 0.28 : 0.08, scale: preserveFullImage ? 1.012 : 0.82, duration: 0.36, ease: "power2.out", overwrite: "auto" }, handoffStart);
+              tl.to(img, { opacity: 1, scale: 1.012, filter: "none", duration: 0.32, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             } else if (strategy === "deemphasize_scene") {
-              tl.to(img, { opacity: 0.48, scale: 0.94, duration: 0.28, ease: "power2.out", overwrite: "auto" }, handoffStart);
-              tl.to(img, { opacity: 1, scale: 1, filter: "none", duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              tl.to(img, { opacity: preserveFullImage ? 0.48 : 0.48, scale: preserveFullImage ? 1.012 : 0.94, duration: 0.28, ease: "power2.out", overwrite: "auto" }, handoffStart);
+              tl.to(img, { opacity: 1, scale: 1.012, filter: "none", duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
             } else if (strategy === "orbit" || strategy === "callout") {
               // Rail cards temporarily borrow stage space; keep the resting
               // layout centered before/after the card and clear a readable gutter
@@ -284,12 +285,12 @@ export function renderHyperframesTimeline() {
               var orbitCardIsVertical = orbitCardOnTop;
               var orbitCardWidth = parseFloat(layer.dataset.cardWidth || "480");
               var orbitMagnitude = orbitCardWidth >= 560 ? 270 : orbitCardWidth >= 460 ? 250 : 225;
-              var orbitSceneScale = orbitCardIsVertical ? 0.6 : orbitCardWidth >= 560 ? 0.8 : 0.84;
+              var orbitSceneScale = preserveFullImage ? 1.012 : orbitCardIsVertical ? 0.6 : orbitCardWidth >= 560 ? 0.8 : 0.84;
               var orbitShiftX = orbitCardOnLeft ? orbitMagnitude : -orbitMagnitude;
               var orbitShiftY = orbitCardOnTop ? 320 : 0;
               tl.to(img, {
-                x: layoutX + (orbitCardIsVertical ? 0 : orbitShiftX),
-                y: layoutY + orbitShiftY,
+                x: preserveFullImage ? layoutX : layoutX + (orbitCardIsVertical ? 0 : orbitShiftX),
+                y: preserveFullImage ? layoutY : layoutY + orbitShiftY,
                 scale: orbitSceneScale,
                 duration: 0.32,
                 ease: "power2.out",
@@ -302,8 +303,21 @@ export function renderHyperframesTimeline() {
               // keeps the stronger clearance; ordinary shifts use a tighter gutter.
               var shiftMagnitude = strategy === "split_stage" ? 320 : 270;
               var shiftX = cardOnLeft ? shiftMagnitude : -shiftMagnitude;
-              tl.to(img, { x: layoutX + shiftX, scale: strategy === "split_stage" ? 0.84 : 0.92, duration: 0.34, ease: "power2.out", overwrite: "auto" }, handoffStart);
-              tl.to(img, { x: layoutX, scale: 1, filter: "none", duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+              tl.to(img, { x: preserveFullImage ? layoutX : layoutX + shiftX, scale: preserveFullImage ? 1.012 : strategy === "split_stage" ? 0.84 : 0.92, duration: 0.34, ease: "power2.out", overwrite: "auto" }, handoffStart);
+              tl.to(img, { x: layoutX, scale: 1.012, filter: "none", duration: 0.3, ease: "power2.inOut", overwrite: "auto" }, restoreAt);
+            }
+            if (preserveFullImage) {
+              // Full-image scenes are complete story pages, not a crop that can
+              // be moved aside. Keep their geometric cover invariant while the
+              // card owns attention through opacity and its own motion.
+              tl.to(img, {
+                x: layoutX,
+                y: layoutY,
+                scale: 1.012,
+                duration: Math.max(0.1, layerEnd - handoffStart),
+                ease: "none",
+                overwrite: "auto"
+              }, handoffStart);
             }
             // Relay: previous same-anchor cards soften so the new arrival owns attention.
             if (layer.dataset.cardRelay === "1") {
@@ -342,6 +356,7 @@ export function renderHyperframesTimeline() {
             var listRecipe = layer.dataset.listRecipe || "";
             var contrastRecipe = layer.dataset.contrastRecipe || "";
             var semanticRecipe = layer.dataset.semanticRecipe || "";
+            var motionRecipe = layer.dataset.motionRecipe || "";
 
             if (numberRecipe === "number-reveal") {
               structuralLinesOwnEnter = true;
@@ -639,6 +654,90 @@ export function renderHyperframesTimeline() {
                   if (semanticConnectors[itemIndex]) {
                     tl.to(semanticConnectors[itemIndex], { opacity: 1, scaleX: 1, scaleY: 1, duration: semanticConnectorEnter, ease: "power2.out" }, itemAt + semanticItemEnter * 0.65);
                   }
+                });
+              }
+            }
+
+            // Named library recipes add variety without expanding Schema 1.1:
+            // the card keeps a valid base enter, while this branch animates
+            // only descendants already owned by the card renderer.
+            if (motionRecipe && !["fade-up", "slide-left", "slide-right"].includes(motionRecipe)) {
+              structuralLinesOwnEnter = lines.length > 0;
+              structuralTitleOwnEnter = Boolean(title);
+              var recipeStart = layerStart + Math.max(0.12, layerEnterDuration * 0.42);
+              var recipeStagger = Math.max(0.04, Math.min(0.28, Number(layer.dataset.motionRecipeStagger || stagger)));
+              var recipeTargets = layer.classList.contains("is-contrast-sequence")
+                ? layer.querySelectorAll(".card-line")
+                : layer.querySelectorAll(".card-title, .card-line");
+              if (motionRecipe === "stamp-pop") {
+                var stampTargets = layer.classList.contains("principle")
+                  ? layer.querySelectorAll(".card-line")
+                  : recipeTargets;
+                tl.set(stampTargets, { opacity: 0, y: 14, scale: 0.84, rotation: -2 }, layerStart);
+                tl.to(stampTargets, { opacity: 1, y: 0, scale: 1, rotation: 0, duration: 0.38, ease: "back.out(1.55)", stagger: recipeStagger }, recipeStart);
+                if (layer.classList.contains("principle") && title) {
+                  tl.set(title, { opacity: 0, y: 14, scale: 0.84, rotation: -2 }, layerStart);
+                  tl.to(title, { opacity: 1, y: 0, scale: 1, rotation: 0, duration: 0.32, ease: "back.out(1.35)" }, Math.max(recipeStart, layerEnd - 0.56));
+                }
+              } else if (motionRecipe === "spring-pop") {
+                tl.set(recipeTargets, { opacity: 0, y: 18, scale: 0.86 }, layerStart);
+                tl.to(recipeTargets, { opacity: 1, y: 0, scale: 1, duration: 0.46, ease: "back.out(1.35)", stagger: recipeStagger }, recipeStart);
+              } else if (motionRecipe === "typewriter-reveal") {
+                var typeTargets = layer.querySelectorAll(".card-title, .line-text");
+                tl.set(typeTargets, { opacity: 0, clipPath: "inset(0 100% 0 0)" }, layerStart);
+                tl.to(typeTargets, { opacity: 1, clipPath: "inset(0 0% 0 0)", duration: 0.42, ease: "power2.out", stagger: recipeStagger }, recipeStart);
+              } else if (motionRecipe === "marker-sweep") {
+                tl.set(recipeTargets, { opacity: 0, x: -22, scaleX: 0.94, transformOrigin: "left center" }, layerStart);
+                tl.to(recipeTargets, { opacity: 1, x: 0, scaleX: 1, duration: 0.34, ease: "power3.out", stagger: recipeStagger }, recipeStart);
+              } else if (motionRecipe === "cascade-lines") {
+                tl.set(recipeTargets, { opacity: 0, y: 24, x: 0, scale: 0.98 }, layerStart);
+                tl.to(recipeTargets, { opacity: 1, y: 0, scale: 1, duration: 0.32, ease: "power3.out", stagger: recipeStagger }, recipeStart);
+              } else if (motionRecipe === "split-lines") {
+                tl.set(recipeTargets, {
+                  opacity: 0,
+                  x: function(index) { return index % 2 === 0 ? -32 : 32; },
+                  y: 0,
+                  scale: 0.98
+                }, layerStart);
+                tl.to(recipeTargets, { opacity: 1, x: 0, scale: 1, duration: 0.36, ease: "power3.out", stagger: recipeStagger }, recipeStart);
+              } else if (motionRecipe === "focus-pulse") {
+                tl.set(recipeTargets, { opacity: 0.2, scale: 0.97, filter: "blur(4px)" }, layerStart);
+                tl.to(recipeTargets, { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.42, ease: "power3.out", stagger: recipeStagger }, recipeStart);
+                tl.to(recipeTargets, { opacity: 0.82, duration: 0.12, ease: "power2.out" }, recipeStart + 0.42);
+                tl.to(recipeTargets, { opacity: 1, duration: 0.18, ease: "power2.inOut" }, recipeStart + 0.54);
+              } else if (motionRecipe === "quote-breath") {
+                var quoteTargets = layer.classList.contains("quote")
+                  ? layer.querySelectorAll(".pc-quote-mark, .card-title")
+                  : layer.querySelectorAll(".pc-quote-mark, .card-title, .card-line");
+                var quoteLineTargets = layer.classList.contains("quote") ? layer.querySelectorAll(".card-line") : quoteTargets;
+                tl.set(quoteTargets, { opacity: 0, y: 8, scale: 0.96 }, layerStart);
+                tl.to(quoteTargets, { opacity: 1, y: 0, scale: 1, duration: 0.42, ease: "power2.out", stagger: recipeStagger }, recipeStart);
+                if (layer.classList.contains("quote") && quoteLineTargets.length) {
+                  tl.set(quoteLineTargets, { opacity: 0, y: 8, scale: 0.96 }, layerStart);
+                  tl.to(quoteLineTargets, { opacity: 1, y: 0, scale: 1, duration: 0.42, ease: "power2.out" }, recipeStart);
+                }
+              } else if (motionRecipe === "flip-in") {
+                tl.set(recipeTargets, { opacity: 0, rotationY: -68, transformPerspective: 760, transformOrigin: "center center" }, layerStart);
+                tl.to(recipeTargets, { opacity: 1, rotationY: 0, duration: 0.48, ease: "power3.out", stagger: recipeStagger }, recipeStart);
+              } else if (motionRecipe === "underline-sweep") {
+                tl.set(recipeTargets, { opacity: 0, y: 12 }, layerStart);
+                tl.to(recipeTargets, { opacity: 1, y: 0, duration: 0.34, ease: "power3.out", stagger: recipeStagger }, recipeStart);
+                if (bar) tl.to(bar, { scaleX: 1, duration: 0.5, ease: "power3.out" }, recipeStart + 0.12);
+              } else if (motionRecipe === "stack-deal") {
+                tl.set(recipeTargets, {
+                  opacity: 0,
+                  x: function(index) { return index % 2 === 0 ? -26 : 26; },
+                  y: 12,
+                  rotation: function(index) { return index % 2 === 0 ? -2 : 2; },
+                  scale: 0.96
+                }, layerStart);
+                tl.to(recipeTargets, { opacity: 1, x: 0, y: 0, rotation: 0, scale: 1, duration: 0.38, ease: "back.out(1.25)", stagger: recipeStagger }, recipeStart);
+              } else if (motionRecipe === "word-focus") {
+                tl.set(recipeTargets, { opacity: 0.34, y: 6, scale: 0.99 }, layerStart);
+                recipeTargets.forEach(function(target, targetIndex) {
+                  var focusAt = recipeStart + targetIndex * recipeStagger;
+                  tl.to(target, { opacity: 1, y: 0, scale: 1, duration: 0.26, ease: "power3.out" }, focusAt);
+                  if (targetIndex > 0) tl.to(recipeTargets[targetIndex - 1], { opacity: 0.58, scale: 0.985, duration: 0.18, ease: "power2.out" }, focusAt);
                 });
               }
             }

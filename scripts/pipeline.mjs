@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { approvalStatus, readJson, workspacePaths } from "../src/core/storyboard-io.mjs";
 import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
 import { resolveAssetBackend } from "../src/adapters/asset-router.mjs";
+import { renderChineseReview } from "../src/workflows/storyboard-review.mjs";
 
 const root = process.cwd();
 const command = process.argv[2] || "status";
@@ -46,6 +47,9 @@ function showStatus() {
   requireWorkspace();
   const storyboard = hydrateStoryboard(readJson(paths.beats));
   const status = approvalStatus(root, storyboard);
+  const reviewPresent = fs.existsSync(paths.review);
+  const reviewCurrent = reviewPresent
+    && fs.readFileSync(paths.review, "utf8") === renderChineseReview(storyboard);
   const backend = resolveAssetBackend(storyboard);
   const missingAssets = [];
   for (const beat of storyboard.beats || []) {
@@ -66,8 +70,8 @@ function showStatus() {
       ? "current"
       : "stale (storyboard_changed)";
   console.log(`Storyboard: ${(storyboard.beats || []).length} beat(s), hash ${status.currentHash.slice(0, 12)}`);
-  console.log(`Review: ${fs.existsSync(paths.review) ? "present" : "missing"}`);
-  console.log(`Approval: ${status.approved ? "current" : status.reason}`);
+  console.log(`Review: ${!reviewPresent ? "missing" : reviewCurrent ? "current" : "stale (compiler_changed)"}`);
+  console.log(`Approval: ${status.approved && reviewCurrent ? "current" : !status.approved ? status.reason : "stale (review_compiler_changed)"}`);
   console.log(`Asset backend: ${backend.id} (${backend.mode})`);
   console.log(`Assets: ${assetsStatus}`);
   console.log(`HTML: ${htmlStatus}`);

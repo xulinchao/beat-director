@@ -85,7 +85,7 @@ export function createEnclosedJobs(workspaceRoot, storyboard, previousManifest =
         layer_id: prop.id,
         output: prop.image_file,
         prompt: [
-          `为 ${beat.beat_id} 创作一个体量充足的孤立支撑道具。`,
+          `为 ${beat.beat_id} 创作一个体量克制的孤立支撑道具。`,
           `角色：${prop.role || prop.serves || "支撑主视觉事件"}。`,
           prop.description ? `外观：${prop.description}。` : "",
           `项目风格：${language.short_style_anchor || storyboard.style_anchor}。`,
@@ -96,7 +96,7 @@ export function createEnclosedJobs(workspaceRoot, storyboard, previousManifest =
           anchors.length ? `一致性锚点：${anchors.join("；")}。` : "",
           identity.length ? `身份锚点：${identity.join("；")}。` : "",
           "必须与主场景保持相同材质、色板、边缘语言与浮雕厚度。",
-          "透明 PNG；一个闭合物件团块约占素材画布 75-90%；不要小图标处理；禁止文字、画框或完整环境。",
+          "透明 PNG；一个闭合支撑物件团块约占素材画布 35-55%；保持可辨识但不要做成第二主图或小图标；禁止文字、画框或完整环境。",
         ].filter(Boolean).join("\n"),
       }, previousJobs));
     }

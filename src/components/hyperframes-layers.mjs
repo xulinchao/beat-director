@@ -6,6 +6,7 @@ import {
   resolveSemanticRecipe,
   semanticRecipeSchedule,
 } from "../motion-system/semantic-recipes.mjs";
+import { resolveMotionRecipe } from "../motion-system/motion-library.mjs";
 
 /** Opt-in only — auto ①②③ looks cheap on cut-paper teaching cards. */
 const MARK_GLYPHS = Object.freeze(["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"]);
@@ -404,6 +405,7 @@ export function renderCardLayer(card, beat, stage = null, options = {}) {
   const listPlan = resolveListRecipe(card, beat.director || {});
   const contrastPlan = resolveContrastRecipe(card, beat.director || {});
   const semanticPlan = semanticRecipeSchedule(card, beat.director || {}, beat);
+  const motionRecipe = resolveMotionRecipe(card, beat.director || {});
   const content = renderPaperCutCardContent(card, lines, beat.director || {});
   const directCardTypes = new Set(["concept", "definition", "quote", "contrast", "list", "evidence", "warning", "principle", "closing"]);
   const fittedWidth = fitCardWidth(card, lines);
@@ -447,6 +449,9 @@ export function renderCardLayer(card, beat, stage = null, options = {}) {
   const semanticAttr = semanticPlan
     ? ` data-semantic-recipe="${semanticPlan.recipe_id}" data-semantic-item-enter="${semanticPlan.timing.item_enter}" data-semantic-item-gap="${semanticPlan.timing.item_gap}" data-semantic-connector-enter="${semanticPlan.timing.connector_enter}" data-semantic-settle="${semanticPlan.timing.settle}" data-semantic-item-starts="${semanticPlan.item_starts.join(",")}" data-semantic-title-start="${semanticPlan.title_start}"`
     : "";
+  const motionRecipeAttr = motionRecipe
+    ? ` data-motion-recipe="${escapeAttr(motionRecipe.recipe_id)}" data-motion-recipe-effect="${escapeAttr(motionRecipe.effect)}" data-motion-recipe-stagger="${Number(motionRecipe.timing.stagger)}"`
+    : "";
   const paperMotif = resolveCardPaperMotif(card, beat);
   // Ceremonial frame owns the border language; keep corner stamps for rail cards only.
   const ornament = frameSrc || directCardTypes.has(String(card.type || "concept"))
@@ -467,10 +472,11 @@ export function renderCardLayer(card, beat, stage = null, options = {}) {
     listPlan ? "is-list-sequence" : "",
     contrastPlan ? "is-contrast-sequence" : "",
     semanticPlan ? `is-semantic-recipe is-${semanticPlan.recipe_id}` : "",
+    motionRecipe ? `is-motion-recipe is-motion-${motionRecipe.recipe_id}` : "",
     frameSrc ? "is-ceremonial" : "",
     `density-${density}`,
   ].filter(Boolean).join(" ");
-  return `        <div id="${escapeAttr(beat.beat_id)}-${escapeAttr(card.id)}" class="${classes}" data-component="${escapeAttr(card.type || "concept")}" data-card-variant="${escapeAttr(card.variant || "default")}" data-card-density="${density}" data-card-width="${Number(widthNumber)}" data-card-motif="${escapeAttr(paperMotif)}" data-layer-kind="card" data-card-anchor="${escapeAttr(anchor)}" data-card-occlusion="${escapeAttr(strategy)}"${markAttr}${relayAttr}${numberAttr}${listAttr}${contrastAttr}${semanticAttr} data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(card.motion?.enter || "reveal")}" data-layer-enter-duration="${Number(card.motion?.enter_duration ?? 0.4)}" data-layer-enter-ease="${escapeAttr(card.motion?.enter_ease || "power3.out")}" data-layer-stagger="${Number(card.motion?.stagger ?? 0.08)}" data-layer-exit="${escapeAttr(card.motion?.exit || "fade")}" data-layer-exit-duration="${Number(card.motion?.exit_duration ?? 0.24)}" style="${cardStageStyle(anchor, x, y, takeover)}width:${width};">
+  return `        <div id="${escapeAttr(beat.beat_id)}-${escapeAttr(card.id)}" class="${classes}" data-component="${escapeAttr(card.type || "concept")}" data-card-variant="${escapeAttr(card.variant || "default")}" data-card-density="${density}" data-card-width="${Number(widthNumber)}" data-card-motif="${escapeAttr(paperMotif)}" data-layer-kind="card" data-card-anchor="${escapeAttr(anchor)}" data-card-occlusion="${escapeAttr(strategy)}"${markAttr}${relayAttr}${numberAttr}${listAttr}${contrastAttr}${semanticAttr}${motionRecipeAttr} data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(card.motion?.enter || "reveal")}" data-layer-enter-duration="${Number(card.motion?.enter_duration ?? 0.4)}" data-layer-enter-ease="${escapeAttr(card.motion?.enter_ease || "power3.out")}" data-layer-stagger="${Number(card.motion?.stagger ?? 0.08)}" data-layer-exit="${escapeAttr(card.motion?.exit || "fade")}" data-layer-exit-duration="${Number(card.motion?.exit_duration ?? 0.24)}" style="${cardStageStyle(anchor, x, y, takeover)}width:${width};">
           <i class="card-corner c1"></i><i class="card-corner c2"></i><i class="card-corner c3"></i><i class="card-corner c4"></i>
           ${frame}
           ${ornament}
@@ -562,7 +568,7 @@ export function renderPropLayer(prop, beat, options = {}) {
   const fixedCentering = Number.isFinite(resolvedWidth)
     ? `translate:none;margin-left:${-resolvedWidth / 2}px;margin-top:${-resolvedWidth / 2}px;`
     : "";
-  return `        <img id="${escapeAttr(beat.beat_id)}-${escapeAttr(prop.id)}" class="support-layer prop-layer ${escapeAttr(prop.type || "prop")}" data-component="prop" data-layer-kind="prop" data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(prop.motion?.enter || "fade_scale")}" data-layer-enter-duration="${Number(prop.motion?.enter_duration ?? 0.38)}" data-layer-enter-ease="${escapeAttr(prop.motion?.enter_ease || "power3.out")}" data-layer-exit="${escapeAttr(prop.motion?.exit || "fade")}" data-layer-exit-duration="${Number(prop.motion?.exit_duration ?? 0.22)}" src="${escapeAttr(prop.image_file)}" alt="" style="${stageStyle}${fixedCentering}width:${cssLength(prop.width, inferredWidth)};height:auto;--layer-scale:${Number.isFinite(scale) ? scale : 1};">`;
+  return `        <img id="${escapeAttr(beat.beat_id)}-${escapeAttr(prop.id)}" class="support-layer prop-layer ${escapeAttr(prop.type || "prop")}" data-component="prop" data-layer-kind="prop" data-layer-start="${timing.start}" data-layer-duration="${timing.duration}" data-layer-enter="${escapeAttr(prop.motion?.enter || "fade")}" data-layer-enter-duration="${Number(prop.motion?.enter_duration ?? 0.38)}" data-layer-enter-ease="${escapeAttr(prop.motion?.enter_ease || "power3.out")}" data-layer-exit="${escapeAttr(prop.motion?.exit || "fade")}" data-layer-exit-duration="${Number(prop.motion?.exit_duration ?? 0.22)}" src="${escapeAttr(prop.image_file)}" alt="" style="${stageStyle}${fixedCentering}width:${cssLength(prop.width, inferredWidth)};height:auto;--layer-scale:${Number.isFinite(scale) ? scale : 1};">`;
 }
 
 export function renderEffectLayer(effect, beat) {

@@ -79,7 +79,7 @@ function storyboard(projectId, mode) {
       fit: full ? "cover" : "contain",
       collision_rect: { x: 0.2, y: 0.15, w: 0.6, h: 0.7 },
     },
-    layout: { anchor: "center", scale: full ? 1 : 0.56, x: 0, y: 0 },
+    layout: { anchor: "center", scale: full ? 1 : 0.52, x: 0, y: 0 },
     props: [],
     cards: !full && index === 0 ? [
       {

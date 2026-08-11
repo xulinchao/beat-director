@@ -120,8 +120,8 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         position: absolute;
         top: 50%;
         left: 50%;
-        width: 100%;
-        height: 100%;
+        width: 101.2%;
+        height: 101.2%;
         max-width: none;
         max-height: none;
         object-fit: cover;
@@ -188,6 +188,22 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         font-family: var(--bd-font-body);
         line-height: 1.2;
       }
+      .text-card .card-line,
+      .text-card .line-text {
+        min-width: 0;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        word-break: break-all;
+      }
+      /* The paper-slip skin keeps the authored card body but intentionally
+         drops cut-label-only ornaments. Decorative nodes must never become
+         unbounded inline SVGs when a theme does not style their container. */
+      #root[data-overlay-family="paper-slip"] .text-card svg[data-card-decoration],
+      #root[data-overlay-family="paper-slip"] .text-card i[data-card-decoration],
+      #root[data-overlay-family="paper-slip"] .text-card span[data-card-decoration] {
+        display: none !important;
+      }
       .text-card::before {
         content: "";
         position: absolute;
@@ -195,6 +211,57 @@ ${boundFont ? `        --bd-font-heading: ${boundFont}, sans-serif;
         border: 1px solid color-mix(in srgb, var(--bd-primary) 18%, transparent);
         border-radius: calc(var(--bd-radius) * .65);
         pointer-events: none;
+      }
+      /* Card recipes may emit semantic SVG ornaments even when the selected
+         overlay family does not provide a bespoke skin. Keep decorations out
+         of normal flow so every theme gets bounded, measurable card geometry. */
+      .pc-quote-corner {
+        position: absolute;
+        z-index: 2;
+        width: 28px;
+        height: 28px;
+        fill: var(--bd-primary);
+        transform-origin: center;
+      }
+      .pc-quote-corner.tl { top: 6px; left: 6px; }
+      .pc-quote-corner.tr { top: 6px; right: 6px; transform: rotate(90deg); }
+      .pc-quote-corner.br { right: 6px; bottom: 6px; transform: rotate(180deg); }
+      .pc-quote-corner.bl { bottom: 6px; left: 6px; transform: rotate(270deg); }
+      .pc-quote-mark,
+      .pc-closing-star {
+        position: relative;
+        z-index: 2;
+        display: block;
+        margin-left: auto;
+        margin-right: auto;
+        fill: var(--bd-primary);
+        transform-origin: center;
+      }
+      .pc-quote-mark {
+        width: 48px;
+        height: 40px;
+      }
+      .pc-quote-mark.bottom {
+        margin-top: 2px;
+        transform: rotate(180deg);
+      }
+      .pc-closing-star {
+        width: 28px;
+        height: 28px;
+        margin-top: 17px;
+        margin-bottom: 13px;
+      }
+      .pc-quote-copy,
+      .pc-closing-copy {
+        position: relative;
+        z-index: 2;
+      }
+      .pc-closing-rule {
+        display: block;
+        height: 2px;
+        margin-left: auto;
+        margin-right: auto;
+        background: var(--bd-primary);
       }
       #root[data-component-skin="paper"] .text-card {
         font-family: var(--bd-font-heading);

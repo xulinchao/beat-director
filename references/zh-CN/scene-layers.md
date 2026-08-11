@@ -18,6 +18,26 @@ Subtitle track (optional; default external editing app)
 Scene = stage; layers = same timeline (scene PNG + prop PNGs + cards); each independently generated image actor = its own PNG.
 ```
 
+## 留白单动作配方（可选）
+
+当项目希望靠近“一个角色、一个动作、少量必要符号”的手绘故事页构图时，给
+`visual_system.asset_generation.recipe_id` 设为
+`handdrawn-layered-enclosed`。这是构图配方，不是画风切换：仍然使用
+`enclosed`，也不改变 `scene / props / cards / caption` 的分层契约。
+
+它只收紧三个地方：
+
+1. `scene` 出图只表达一个可见动作；不补全房间、街道或完整风景，主体周围保留大块连续留白。
+2. `props[]` 默认最多一个，并且必须是动作确实需要的物体/符号；概念、列表、规则、对比和结论改用 `cards[]`。
+3. `caption`/`cards` 继续独立入场、强调和退出，画面不生成图内文字。
+
+连续性另有一条硬规则：角色身份可以复用，但 scene 的环境和道具默认在 Beat 结束时
+退出。下一幕只有在口播或动作再次需要时才重新出现；不要把同一门、房间、桌椅或其他
+背景物当作连接镜头的胶水。
+
+配方只影响提示词和质量检查，不会覆盖已有 `neutral-editorial`、`ink-paper-contemplative`
+或其他主题，也不会把镜头切换成 `full-image`。
+
 ## 成员
 
 | 成员 | 是 | 不是 |
@@ -45,7 +65,7 @@ Scene = stage; layers = same timeline (scene PNG + prop PNGs + cards); each inde
 
 参与理解的层才加。不要因 schema 有 `props` 就填满 `props[]`。
 
-- `props[]`：**每条一张 enclosed PNG**（角色 cutout、物体、箭头、标记）。不得含文字。常出镜角色可跨 Beat 复用同一资产。按 cue 依次出场 → 多项 `props[]`，各 `start` 写为对应 cue 相对 Beat 起点的秒数。
+- `props[]`：**每条一张 enclosed PNG**（角色 cutout、物体、箭头、标记）。不得含文字。常出镜角色可跨 Beat 复用同一资产；普通物件默认不跨 Beat 复用，除非当前动作仍直接作用于它。按 cue 依次出场 → 多项 `props[]`，各 `start` 写为对应 cue 相对 Beat 起点的秒数。
 - `cards[]`：需记住结构的实心 HTML/CSS 文字包装。允许卡片族见 `references/cards.md`。应在微场景可读后入场，除非 beat 刻意用 `handoff_hide`、`deemphasize_scene` 或 `shift_scene`，否则不要遮住脸、手或主动作。
 - `effects[]`：环境强调如 `glow` 或 `mist`。应让注意力更易读，不创造新主体。
 
@@ -60,6 +80,16 @@ Scene = stage; layers = same timeline (scene PNG + prop PNGs + cards); each inde
 | 观众需方向、因果或关系 | 箭头、连接器、高亮、时间线标记或局部 motion | 与关系无关的装饰物 |
 | 观众仅需氛围 | 特效、色彩或微妙背景处理 | 成为第二锚点的 prop |
 | 微场景已清楚传达 beat | 无支持层 | 为热闹加 props/cards |
+
+### 选型硬门禁（根因）
+
+「道具突然出现、不知道什么意思」几乎总是**用错了支持层**，不是排版问题。
+
+1. **概念 / 名单 / 规则 / 定义 / 对比数字** → 必须 `cards[]`，可见中文。禁止仅靠无字 prop（卷轴≠自律，摄影机≠电影人，齿轮≠深层逻辑）。
+2. **`job: memory`**（或 `serves: audience_takeaway` 且口播在命名）→ 同镜须有可读卡；仅符号 prop → review 视为阻塞，改卡或删层。
+3. **真道具**仅当口播名词可指认具体物体/角色，且静音仍能认出「那是什么」时使用。
+4. **静音自检**：关掉口播只看该层；若观众不能在约 1 秒内说出它在补哪一句意思 → 不合格。不要用侧槽、箭头或旁白脑补。
+5. prop 入场默认 `fade`；不要默认 `fade_scale`。顶边余量不足时禁止对主图做 `slow_push_in` / 入场放大。
 
 每个支持层可声明 `job`：
 
@@ -79,6 +109,9 @@ Scene = stage; layers = same timeline (scene PNG + prop PNGs + cards); each inde
 ```text
 micro-scene first -> light symbol/effect if needed -> card text last
 ```
+
+每个 Beat 仍必须先回答“当前句需要什么”，再决定是否重建 micro-scene；不能因为上一幕
+有某个物件就把它列入本幕的 active elements。
 
 若去掉支持层后 beat 无主视觉想法，则支持层做得太多。若去掉后观众无变化，则删掉。
 
@@ -101,6 +134,24 @@ micro-scene first -> light symbol/effect if needed -> card text last
 `scene.composition` 控制感知质量、hierarchy、空间关系、
 flow、balance、depth、negative space，不规定场景内容。
 其 boundary behavior 仍须防止隐藏资产矩形露出。见 `references/shot-bridge.md`。
+
+## 舞台防漂移门禁
+
+`composition.balance` / `negative_space` **不会**自动变成最终舞台坐标。enclosed 资产经 opaque-bbox center-crop 后通常几何居中；给下一动作腾位必须写舞台层字段。
+
+| 规则 | 阻断/警告 |
+| --- | --- |
+| 每个 prop 必须显式 `layout` / `x` / `y` / `anchor` | 缺省 → 居中叠主图 → **阻断** |
+| enclosed `layout.scale` | 无支撑层建议 ≤0.62；有 prop/侧卡 ≤0.58；硬上限 0.70 |
+| 声明了方向性 `negative_space` | 必须有 prop 或侧卡消费，否则警告空声明 |
+| `\|balance\|≥0.25` 且有 prop，layout 仍居中 | 警告：勿只改 balance |
+| 侧卡 | 大主图时避免裸 `orbit`；优先 `shift_scene` / `split_stage` / `deemphasize_scene` |
+| prop 出图体量 | 素材画布约 35–55%，不要 75–90% 第二主图 |
+| 命名概念仅用无字 prop | **阻断**：改中文卡或重画进主场景 |
+| 无侧卡/无真道具槽却长期 `\|layout.x\|` 或大 `layout.y` 空挂 | 警告：先居中；腾位用遮挡策略 |
+| 奶油实底 / 墨迹贴顶贴角仍过 alpha 外框 | **拒收资产**：真透明 + 墨迹重心居中（见 `visual-modes.md`） |
+
+机检见 `analyzeStoryboardQuality()`；中文 review 页眉有「舞台布局验收」段。
 
 ## 卡片遮挡
 

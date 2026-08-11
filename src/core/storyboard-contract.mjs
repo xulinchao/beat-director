@@ -43,6 +43,6 @@ export function defaultMotion(mode) {
 
 export function defaultLayerMotion(kind) {
   if (kind === "card") return { enter: "reveal", exit: "fade" };
-  if (kind === "prop") return { enter: "fade_scale", exit: "fade" };
+  if (kind === "prop") return { enter: "fade", exit: "fade" };
   return { enter: "fade", exit: "fade" };
 }

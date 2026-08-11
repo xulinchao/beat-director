@@ -74,6 +74,15 @@ export function inspectPng(file) {
   const compressed = Buffer.concat(chunks.filter((chunk) => chunk.type === "IDAT").map((chunk) => chunk.data));
   const pixels = unfilter(zlib.inflateSync(compressed), width, height, bytesPerPixel);
   let transparent = 0;
+  let opaquePixels = 0;
+  let palePixels = 0;
+  let paleMinX = width;
+  let paleMinY = height;
+  let paleMaxX = -1;
+  let paleMaxY = -1;
+  let inkWeight = 0;
+  let inkWeightedX = 0;
+  let inkWeightedY = 0;
   let edgeOpaque = 0;
   let edgeCount = 0;
   let minOpaqueX = width;
@@ -84,11 +93,24 @@ export function inspectPng(file) {
   let weightedX = 0;
   let weightedY = 0;
   const alphaAt = (x, y) => pixels[(y * width + x) * bytesPerPixel + bytesPerPixel - 1];
+  const colorAt = (x, y) => {
+    const offset = (y * width + x) * bytesPerPixel;
+    if (colorType === 6) return [pixels[offset], pixels[offset + 1], pixels[offset + 2]];
+    const gray = pixels[offset];
+    return [gray, gray, gray];
+  };
+  const isPaleNeutral = (rgb) => {
+    const [red, green, blue] = rgb;
+    const maximum = Math.max(red, green, blue);
+    const minimum = Math.min(red, green, blue);
+    return (red + green + blue) / 3 >= 180 && maximum - minimum <= 48;
+  };
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const alpha = alphaAt(x, y);
       if (alpha < 250) transparent += 1;
       if (alpha > 16) {
+        opaquePixels += 1;
         minOpaqueX = Math.min(minOpaqueX, x);
         minOpaqueY = Math.min(minOpaqueY, y);
         maxOpaqueX = Math.max(maxOpaqueX, x);
@@ -96,6 +118,17 @@ export function inspectPng(file) {
         alphaWeight += alpha;
         weightedX += x * alpha;
         weightedY += y * alpha;
+        if (isPaleNeutral(colorAt(x, y))) {
+          palePixels += 1;
+          paleMinX = Math.min(paleMinX, x);
+          paleMinY = Math.min(paleMinY, y);
+          paleMaxX = Math.max(paleMaxX, x);
+          paleMaxY = Math.max(paleMaxY, y);
+        } else {
+          inkWeight += alpha;
+          inkWeightedX += x * alpha;
+          inkWeightedY += y * alpha;
+        }
       }
       if (x === 0 || y === 0 || x === width - 1 || y === height - 1) {
         edgeCount += 1;
@@ -118,6 +151,27 @@ export function inspectPng(file) {
     x: Number((((weightedX / alphaWeight) / Math.max(1, width - 1)) * 2 - 1).toFixed(4)),
     y: Number((((weightedY / alphaWeight) / Math.max(1, height - 1)) * 2 - 1).toFixed(4)),
   } : null;
+  const opaqueRatio = opaquePixels / (width * height);
+  const paleRatio = opaquePixels ? palePixels / opaquePixels : 0;
+  const paleBBox = palePixels ? {
+    x: Number((paleMinX / width).toFixed(4)),
+    y: Number((paleMinY / height).toFixed(4)),
+    w: Number(((paleMaxX - paleMinX + 1) / width).toFixed(4)),
+    h: Number(((paleMaxY - paleMinY + 1) / height).toFixed(4)),
+  } : null;
+  const paleFillSuspected = Boolean(
+    hasSubject
+    && opaqueRatio >= 0.25
+    && paleRatio >= 0.55
+    && paleBBox
+    && paleBBox.w >= opaqueBbox.w * 0.85
+    && paleBBox.h >= opaqueBbox.h * 0.85,
+  );
+  const inkCentroid = inkWeight > 0 ? {
+    x: Number((((inkWeightedX / inkWeight) / Math.max(1, width - 1)) * 2 - 1).toFixed(4)),
+    y: Number((((inkWeightedY / inkWeight) / Math.max(1, height - 1)) * 2 - 1).toFixed(4)),
+  } : null;
+  const inkMassCentered = !inkCentroid || (Math.abs(inkCentroid.x) <= 0.28 && Math.abs(inkCentroid.y) <= 0.28);
   const edgeClearance = hasSubject ? {
     left: Number((minOpaqueX / width).toFixed(4)),
     right: Number(((width - 1 - maxOpaqueX) / width).toFixed(4)),
@@ -131,8 +185,16 @@ export function inspectPng(file) {
     edge_opaque_ratio: Number(edgeOpaqueRatio.toFixed(4)),
     opaque_bbox: opaqueBbox,
     alpha_centroid: alphaCentroid,
+    ink_centroid: inkCentroid,
+    pale_fill_suspected: paleFillSuspected,
+    pale_ratio: Number(paleRatio.toFixed(4)),
+    ink_mass_centered: inkMassCentered,
     edge_clearance: edgeClearance,
-    ok: cornerTransparent && transparentRatio >= 0.2 && edgeOpaqueRatio <= 0.08,
+    ok: cornerTransparent
+      && transparentRatio >= 0.2
+      && edgeOpaqueRatio <= 0.08
+      && !paleFillSuspected
+      && inkMassCentered,
   };
 }
 
@@ -222,7 +284,7 @@ export function inspectImageAsset(file, mode) {
     kind: "png",
     mode,
     ...png,
-    error: png.ok ? null : "enclosed PNG requires transparent corners, at least 20% transparency, and clean edges",
+      error: png.ok ? null : "enclosed PNG requires real transparency, clean edges, centered ink mass, and no suspected cream/paper fill",
   };
 }
 

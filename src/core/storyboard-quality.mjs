@@ -7,8 +7,16 @@ import {
   validateShotBridge,
 } from "./shot-bridge.mjs";
 import {
+  MICRO_SCENE_SCALE_HARD,
+  MICRO_SCENE_SCALE_SOFT,
+  MICRO_SCENE_SCALE_WITH_SUPPORT,
+  PROP_WIDTH_CANVAS_RATIO,
+  cardClearsPrimary,
+  compositionBalanceMagnitude,
   hasStageSpaceConsumer,
+  isSideCardAnchor,
   isSignificantStageBias,
+  propHasExplicitStageSlot,
 } from "./stage-placement.mjs";
 import {
   CARD_BAND_TIMING,
@@ -22,6 +30,15 @@ import { getNumberRecipe, resolveNumberRecipe } from "../motion-system/number-re
 import { getListRecipe, resolveListRecipe } from "../motion-system/list-recipes.mjs";
 import { resolveContrastRecipe } from "../motion-system/contrast-recipes.mjs";
 import { getSemanticRecipe, resolveSemanticRecipe, semanticRecipeIntent } from "../motion-system/semantic-recipes.mjs";
+import {
+  getMotionRecipe,
+  motionRecipeId,
+  resolveMotionRecipe,
+} from "../motion-system/motion-library.mjs";
+import {
+  isHanddrawnIntegratedPage,
+  isHanddrawnLayeredEnclosed,
+} from "../visual-system/handdrawn-page-recipe.mjs";
 
 function dominantRatio(values) {
   if (!values.length) return 0;
@@ -30,9 +47,100 @@ function dominantRatio(values) {
   return Math.max(...counts.values()) / values.length;
 }
 
+// A recurring object is not continuity by itself. These terms are intentionally
+// conservative: they catch the common architectural/container metaphors that
+// models repeatedly introduce for abstract copy, while leaving the storyboard
+// author free to use an explicitly named object once the copy authorizes it.
+const HIGH_RISK_CONTAINER_TERMS = [
+  "门洞", "门框", "门", "窗", "走廊", "房间", "牢笼", "出口", "钥匙", "围墙",
+];
+const RECURRING_OBJECT_TERMS = [
+  ...HIGH_RISK_CONTAINER_TERMS,
+  "椅子", "书", "铅笔", "包裹", "桌子", "墙", "灯", "路",
+];
+const SPARSE_OBJECT_FAMILIES = {
+  architecture: HIGH_RISK_CONTAINER_TERMS,
+  reading: ["书", "铅笔"],
+  furniture: ["椅子", "桌子"],
+  boundary: ["线", "围线"],
+  luggage: ["包裹", "包"],
+  utility: ["墙", "灯", "路"],
+};
+const REPRESENTATIONAL_AUTHORIZERS = {
+  "线": /画|描绘|监狱|跨过|开口|断开/,
+  "围线": /画|描绘|监狱|跨过|开口|断开/,
+  "铅笔": /画|描绘|铅笔|笔/,
+  "书": /读|书|翻/,
+};
+
+function beatCopyText(beat) {
+  return String(beat?.text || "").replace(/\s+/g, "");
+}
+
+function beatVisualText(beat) {
+  const shotSpec = beat?.director?.shot_spec || {};
+  const visualOnly = (value) => String(value ?? "")
+    .replace(/(?:不补|不补全|不画|不添加|不设置|不形成|不构成|不出现|不含|禁止|无建筑背景|无文字)[^；。]*[；。]?/g, "");
+  return [
+    beat?.visual_event,
+    beat?.scene?.description,
+    visualOnly(beat?.scene?.prompt),
+    shotSpec.subject,
+    visualOnly(shotSpec.scene),
+    beat?.director?.continuity_note,
+  ].filter(Boolean).join(" ").replace(/\s+/g, "");
+}
+
+function copyAuthorizesObject(entry, term) {
+  const copy = entry.copy;
+  if (copy.includes(term)) return true;
+  const authorizer = REPRESENTATIONAL_AUTHORIZERS[term];
+  return Boolean(authorizer?.test(copy));
+}
+
+function analyzeRecurringSceneObjects(beats, sparseLayeredPage) {
+  const issues = [];
+  const containerFindings = [];
+  for (const term of RECURRING_OBJECT_TERMS) {
+    const hits = beats
+      .map((beat, index) => ({ beat, index, visual: beatVisualText(beat), copy: beatCopyText(beat) }))
+      .filter((entry) => entry.visual.includes(term));
+    if (hits.length < 2) continue;
+    const unauthorized = hits.filter((entry) => !copyAuthorizesObject(entry, term));
+    const highRisk = HIGH_RISK_CONTAINER_TERMS.includes(term);
+    if (highRisk && unauthorized.length >= 2) {
+      containerFindings.push({ term, hits, unauthorized });
+      continue;
+    }
+    if (unauthorized.length >= 3) {
+      issues.push({
+        code: "recurring_object_without_copy",
+        severity: sparseLayeredPage ? "error" : "warning",
+        message: `${term} 在 ${hits.length} 个 Beat 的视觉描述中重复出现，且至少 ${unauthorized.length} 个当前口播没有点名它。请检查是否把普通道具误当成连续性胶水。`,
+        beat_id: unauthorized[0].beat.beat_id,
+      });
+    }
+  }
+  if (containerFindings.length) {
+    const terms = [...new Set(containerFindings.map((item) => item.term))];
+    const first = containerFindings[0];
+    const maxHits = Math.max(...containerFindings.map((item) => item.hits.length));
+    const maxUnauthorized = Math.max(...containerFindings.map((item) => item.unauthorized.length));
+    issues.unshift({
+      code: "recurring_container_without_copy",
+      severity: sparseLayeredPage ? "error" : "warning",
+      message: `${terms.join("、")} 等建筑/容器母题在多个 Beat 的视觉描述中重复出现（最多 ${maxHits} 个 Beat），且至少 ${maxUnauthorized} 个当前口播没有点名它。连续性只能继承人物身份与语义状态；请删除这些母题，改用当前句动作、状态变化或 cards。`,
+      beat_id: first.unauthorized[0].beat.beat_id,
+    });
+  }
+  return issues;
+}
+
 export function analyzeStoryboardQuality(storyboard) {
   const beats = storyboard.beats || [];
   const issues = [];
+  const handdrawnPage = isHanddrawnIntegratedPage(storyboard.visual_system);
+  const sparseLayeredPage = isHanddrawnLayeredEnclosed(storyboard.visual_system, storyboard.mode);
   const add = (code, message, severity = "warning", beatId = null) => issues.push({
     code,
     severity,
@@ -41,6 +149,92 @@ export function analyzeStoryboardQuality(storyboard) {
   });
 
   for (const beat of beats) issues.push(...analyzeAttentionRelay(beat));
+
+  if (handdrawnPage && beats.some((beat) => beat.scene?.type !== "board" && (beat.visual_mode || storyboard.mode) !== "full-image")) {
+    add(
+      "handdrawn_page_mode_conflict",
+      "整页手绘故事页配方要求非 board 镜头使用 full-image；enclosed 的独立透明 cutout 会重新引入阶段拼接线。",
+      "error",
+    );
+  }
+
+  if (sparseLayeredPage) {
+    const modeConflict = beats.some((beat) => beat.scene?.type !== "board" && (beat.visual_mode || storyboard.mode) !== "enclosed");
+    if (modeConflict) {
+      add(
+        "handdrawn_layered_page_mode_conflict",
+        "留白单动作配方只适用于 enclosed；它保留 scene/props/cards/caption 的分层，不切换为 full-image。",
+        "error",
+      );
+    }
+    for (const beat of beats) {
+      if (beat.scene?.type === "board") continue;
+      if ((beat.props || []).length > 2) {
+        add(
+          "handdrawn_layered_page_too_many_props",
+          `${beat.beat_id}: 留白动作配方检测到 ${(beat.props || []).length} 个 prop；默认保留一个主锚点，只有文案明确要求对比/因果/转化时才保留第二个。请删除无职责装饰物。`,
+          "warning",
+          beat.beat_id,
+        );
+      }
+      const visualText = beatVisualText(beat);
+      const objectFamilies = Object.entries(SPARSE_OBJECT_FAMILIES)
+        .filter(([, terms]) => terms.some((term) => visualText.includes(term)))
+        .map(([family]) => family);
+      if (objectFamilies.length > 2) {
+        add(
+          "handdrawn_layered_scene_object_overload",
+          `${beat.beat_id}: 留白动作场景同时出现 ${objectFamilies.join("、")} 等 ${objectFamilies.length} 类物件；仅当它们都服务同一动作/关系时保留，否则删去装饰性背景。这个检查是提示，不阻断明确的双物件对比或转化。`,
+          "warning",
+          beat.beat_id,
+        );
+      }
+    }
+  }
+
+  // Scene isolation is a semantic gate, not a renderer preference. It runs
+  // before prompt generation so a repeated prop cannot hide behind a valid PNG.
+  issues.push(...analyzeRecurringSceneObjects(beats, sparseLayeredPage));
+
+  const motionLibraryUsage = new Map();
+  for (const beat of beats) {
+    const beatUsage = new Map();
+    for (const card of beat.cards || []) {
+      const recipeId = motionRecipeId(card);
+      if (!recipeId) continue;
+      const recipe = getMotionRecipe(recipeId);
+      if (!recipe) {
+        add(
+          "motion_recipe_unknown",
+          `${beat.beat_id}/${card.id} 使用了不存在的动效配方 ${recipeId}；请从 motion library 目录选择。`,
+          "error",
+          beat.beat_id,
+        );
+        continue;
+      }
+      const resolved = resolveMotionRecipe(card, beat.director || {});
+      beatUsage.set(recipeId, (beatUsage.get(recipeId) || 0) + 1);
+      motionLibraryUsage.set(recipeId, (motionLibraryUsage.get(recipeId) || 0) + 1);
+      if (resolved && recipe.restraint.max_per_beat && (beatUsage.get(recipeId) || 0) > recipe.restraint.max_per_beat) {
+        add(
+          "motion_recipe_beat_budget",
+          `${beat.beat_id} 重复使用 ${recipeId}；该配方每个 Beat 最多使用 ${recipe.restraint.max_per_beat} 次。`,
+          "warning",
+          beat.beat_id,
+        );
+      }
+    }
+  }
+  for (const [recipeId, count] of motionLibraryUsage.entries()) {
+    const recipe = getMotionRecipe(recipeId);
+    if (recipe?.restraint.max_per_film && count > recipe.restraint.max_per_film) {
+      add(
+        "motion_recipe_film_budget",
+        `整片使用 ${recipeId} ${count} 次，超过该配方建议上限 ${recipe.restraint.max_per_film} 次。`,
+        "warning",
+      );
+    }
+  }
 
   if (!String(storyboard.canvas_rationale || "").trim()) {
     add("canvas_rationale_missing", "未记录画布比例的选择理由，审核者无法判断尺寸是否来自用户决定。", "error");
@@ -278,6 +472,115 @@ export function analyzeStoryboardQuality(storyboard) {
       "warning",
       beat.beat_id,
     );
+  }
+
+  // Stage-slot / scale gates: composition.balance never becomes stage clearance.
+  const canvasWidth = Number(storyboard.canvas?.width || 1440);
+  for (const beat of beats) {
+    if (beat.scene?.type === "board") continue;
+    const layout = beat.layout || {};
+    const scale = Number(layout.scale ?? 0.62);
+    const props = beat.props || [];
+    const cards = beat.cards || [];
+    const hasSupport = props.length > 0 || cards.some((card) => {
+      const anchor = card.anchor || (card.occlusion_strategy === "takeover" ? "center" : "right");
+      return isSideCardAnchor(anchor) || cardClearsPrimary(card);
+    });
+    const visualMode = beat.visual_mode || storyboard.mode || "enclosed";
+    if (visualMode === "enclosed" && Number.isFinite(scale)) {
+      if (scale > MICRO_SCENE_SCALE_HARD) {
+        add(
+          "micro_scene_scale_too_large",
+          `${beat.beat_id}: layout.scale=${scale} 超过硬上限 ${MICRO_SCENE_SCALE_HARD}。居中 enclosed 主图再放大，不透明外接框极易贴边或溢出。`,
+          "error",
+          beat.beat_id,
+        );
+      } else if (hasSupport && scale > MICRO_SCENE_SCALE_WITH_SUPPORT) {
+        add(
+          "micro_scene_scale_too_large",
+          `${beat.beat_id}: 有道具/侧卡时 layout.scale=${scale} 超过建议上限 ${MICRO_SCENE_SCALE_WITH_SUPPORT}。主图占满中间后，下一动作只能叠在主碰撞框上。`,
+          "error",
+          beat.beat_id,
+        );
+      } else if (!hasSupport && scale > MICRO_SCENE_SCALE_SOFT) {
+        add(
+          "micro_scene_scale_too_large",
+          `${beat.beat_id}: layout.scale=${scale} 超过建议上限 ${MICRO_SCENE_SCALE_SOFT}。微场景约束题材形态，不自动保证上屏体量；请降 scale 或接受贴边风险。`,
+          "warning",
+          beat.beat_id,
+        );
+      }
+    }
+
+    for (const prop of props) {
+      if (!propHasExplicitStageSlot(prop)) {
+        add(
+          "prop_missing_stage_slot",
+          `${beat.beat_id}/${prop.id || "prop"}: 道具未声明舞台槽位（prop.layout / x / y / anchor）。缺省会居中叠在主图不透明区上；嵌套居中也须显式写出 layout。`,
+          "error",
+          beat.beat_id,
+        );
+      }
+      const width = Number(prop.width);
+      if (Number.isFinite(width) && canvasWidth > 0 && width / canvasWidth > PROP_WIDTH_CANVAS_RATIO) {
+        add(
+          "prop_width_too_large",
+          `${beat.beat_id}/${prop.id || "prop"}: prop.width=${width} 约占画布宽 ${(100 * width / canvasWidth).toFixed(0)}%，超过 ${(PROP_WIDTH_CANVAS_RATIO * 100).toFixed(0)}%。支撑物体量过大时会变成第二主图并遮挡。`,
+          "warning",
+          beat.beat_id,
+        );
+      }
+    }
+
+    const negativeRegion = String(beat.scene?.composition?.negative_space?.region || "").trim();
+    const directionalNeg = ["left", "right", "top", "bottom", "between"].includes(negativeRegion);
+    if (directionalNeg && !hasStageSpaceConsumer(beat)) {
+      add(
+        "negative_space_without_consumer",
+        `${beat.beat_id}: 声明 negative_space=${negativeRegion}，但没有道具或侧卡消费该舞台槽。composition 留白不会自动变成 layout；请补 prop/卡槽位，或删掉空声明。`,
+        "warning",
+        beat.beat_id,
+      );
+    }
+
+    const balanceMag = compositionBalanceMagnitude(beat.scene?.composition?.balance);
+    if (
+      balanceMag >= 0.25
+      && props.length > 0
+      && !isSignificantStageBias(layout)
+      && props.some((prop) => !propHasExplicitStageSlot(prop))
+    ) {
+      add(
+        "balance_ignored_with_support_layers",
+        `${beat.beat_id}: composition.balance 偏心（|xy|≥0.25）且有道具未声明舞台槽位，layout 仍居中静息。balance 只管资产内质量且常被 center-crop 抹平；给下一动作腾位必须写 prop.layout，不能只改 balance。`,
+        "warning",
+        beat.beat_id,
+      );
+    }
+
+    for (const card of cards) {
+      const strategy = String(card.occlusion_strategy || "orbit");
+      const anchor = card.anchor || (strategy === "takeover" ? "center" : "right");
+      if (!isSideCardAnchor(anchor)) continue;
+      if (cardClearsPrimary(card) || strategy === "callout") continue;
+      if (strategy === "orbit" && scale > MICRO_SCENE_SCALE_WITH_SUPPORT) {
+        add(
+          "card_side_without_clearance",
+          `${beat.beat_id}/${card.id || "card"}: 侧卡使用 orbit，且主图 scale=${scale}。大主图居中时 orbit 很难落到真实留白；请改用 shift_scene / split_stage / deemphasize_scene，或降低 scale。`,
+          "warning",
+          beat.beat_id,
+        );
+        continue;
+      }
+      if (strategy !== "orbit") {
+        add(
+          "card_side_without_clearance",
+          `${beat.beat_id}/${card.id || "card"}: 侧卡 occlusion_strategy=${strategy} 不会清开主图。侧轨需要 shift_scene / split_stage / deemphasize_scene / handoff_hide / takeover。`,
+          "warning",
+          beat.beat_id,
+        );
+      }
+    }
   }
 
   const holdMotions = beats.map((beat) => beat.motion?.hold || "none");

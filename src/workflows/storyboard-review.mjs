@@ -25,7 +25,7 @@ function directorValue(storyboard, beat, field) {
 function layerRows(beat) {
   const rows = [];
   for (const prop of beat.props || []) {
-    rows.push(`| 道具 | ${inline(prop.id)} | ${inline(prop.role || prop.image_file)} | ${seconds(prop.start || 0)}–${seconds((prop.start || 0) + (prop.duration || beat.duration))} | ${inline(prop.motion?.enter || "fade_scale")} / ${inline(prop.motion?.exit || "fade")} |`);
+    rows.push(`| 道具 | ${inline(prop.id)} | ${inline(prop.role || prop.image_file)} | ${seconds(prop.start || 0)}–${seconds((prop.start || 0) + (prop.duration || beat.duration))} | ${inline(prop.motion?.enter || "fade")} / ${inline(prop.motion?.exit || "fade")} |`);
   }
   for (const card of beat.cards || []) {
     const copy = [card.title, ...(card.lines || []), card.text].filter(Boolean).join("｜");
@@ -121,6 +121,32 @@ ${layerRows(beat)}
 `;
 }
 
+function layoutAuditLines(quality) {
+  const layoutCodes = new Set([
+    "prop_missing_stage_slot",
+    "micro_scene_scale_too_large",
+    "negative_space_without_consumer",
+    "balance_ignored_with_support_layers",
+    "prop_width_too_large",
+    "card_side_without_clearance",
+    "layout_stage_bias_without_consumer",
+  ]);
+  const layoutIssues = (quality.issues || []).filter((issue) => layoutCodes.has(issue.code));
+  if (!layoutIssues.length) {
+    return [
+      "- **舞台布局验收：** 通过",
+      "- **规则：** composition.balance / negative_space 只服务生图资产内质量；给下一动作腾位必须写 prop.layout 或侧卡清场策略；enclosed scale 建议 ≤0.62（有支撑层 ≤0.58）。",
+    ].join("\n");
+  }
+  const lines = layoutIssues.map((issue) =>
+    `  - ${issue.severity === "error" ? "⛔" : "⚠"} ${issue.beat_id ? `${inline(issue.beat_id)}：` : ""}${inline(issue.message)}`);
+  return [
+    `- **舞台布局验收：** ${layoutIssues.some((issue) => issue.severity === "error") ? "存在阻断项" : "需要修订"}`,
+    "- **规则：** composition.balance 不会变成舞台留白；缺 prop 槽位或 scale 过大时不得批准出图。",
+    ...lines,
+  ].join("\n");
+}
+
 export function renderChineseReview(storyboard) {
   const hash = storyboardHash(storyboard);
   const beats = storyboard.beats || [];
@@ -153,6 +179,7 @@ export function renderChineseReview(storyboard) {
 - **风格代价：** ${inline(storyboard.style_tradeoffs || "未记录")}
 - **视觉系统：** ${inline(visual.preset_id)}（${inline(visual.label)}）
 - **主题包：** ${inline(visual.theme_id || "未选择")}（${inline(visual.theme_label || visual.label)}）
+- **构图配方：** ${inline(visual.asset_generation?.recipe_id || "默认分层")}
 - **熟悉参考标签：** ${inline(visual.familiar_references || "无；Prompt 使用通用视觉描述")}
 - **视觉系统理由：** ${inline(visual.rationale || "未记录，不能视为已确认")}
 - **Design Read：** ${inline(taste.design_read || "未记录")}
@@ -168,6 +195,7 @@ ${bridgeHeader}- **Hero Beats：** ${inline(directing.hero_beat_ids)}
 - **Beat 数：** ${beats.length}
 - **镜头质量预检：** ${quality.status === "pass" ? "通过" : quality.blocking ? "存在阻断项" : "需要修订"}
 ${qualityLines}
+${layoutAuditLines(quality)}
 
 ---
 

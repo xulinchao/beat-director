@@ -1,4 +1,59 @@
 const THEME_PACKS = Object.freeze({
+  "handdrawn-integrated-page": {
+    theme_id: "handdrawn-integrated-page",
+    label: "整页手绘故事页",
+    familiar_references: ["彩铅日记漫画", "手绘故事绘本"],
+    best_for: ["人物故事", "生活叙事", "情绪回忆", "关系短片"],
+    avoid_for: ["高密度数据图表", "需要大量独立 UI 组件的解释"],
+    base_preset_id: "paper-explainer",
+    tokens: {
+      colors: {
+        background: "#FFFFFF",
+        foreground: "#1D1A17",
+        muted: "#6E6A63",
+        surface: "#FFFFFF",
+        primary: "#343B42",
+        accent: "#B85A4A",
+        warning: "#A7472F",
+      },
+      shape: { radius: 0, border_px: 0, shadow: "none" },
+      texture: { grain_opacity: 0, line_opacity: 0.04 },
+    },
+    taste_profile: {
+      design_read: "像同一位画者在一张白纸上完成的稀疏手绘故事页，先读动作和关系，再读笔触。",
+      visual_variance: 5,
+      motion_intensity: 2,
+      information_density: 3,
+    },
+    visual_language: {
+      short_style_anchor: "cohesive hand-drawn story page, uneven ink contours, sparse colored-pencil marks, abundant white paper",
+      palette_discipline: "纯白纸面配 5–7 种低饱和颜料色；主强调色只用于当前情绪或动作焦点",
+      line_and_shape: "轮廓略抖、断续、有压力变化；形体简化但动作清楚，不做光滑矢量边",
+      texture: "短促交叠的彩铅/蜡笔笔触，方向和密度有自然变化，保留小块露白",
+      lighting: "平整数字白纸，无真实光影、空气刷、塑料高光或渐变",
+      negative_space: "白纸留白是构图成员，主体周围保留大块未填区域",
+    },
+    consistency_anchors: [
+      "所有人物、道具和环境线索必须像同一张手绘故事页的一部分，不使用独立贴纸式 cutout",
+      "跨镜保持轮廓抖动程度、笔触密度、有限色板和人物简化比例",
+      "后续镜头只继承身份、材质、色板和画手习惯，不复制上一镜构图",
+    ],
+    asset_generation: {
+      recipe_id: "handdrawn-integrated-page",
+      forbidden_motifs: ["独立透明贴纸", "分栏漫画格", "图内文字", "装饰边框", "渐变光影", "矢量图标拼贴"],
+      full_image: {
+        crop: "完整收纳，四边至少保留 7% 安全白边；使用 contain 逻辑，禁止 cover 裁切",
+        depth: "稀疏单一故事 tableau；只画当前动作必需的前后景线索，不铺满环境",
+        subject_coverage: "主体群约占画面 60–78%",
+      },
+    },
+    overlay_styles: {
+      family: "paper-slip",
+      title_treatment: "少量手写感边注",
+      border_treatment: "无边框；只保留白纸安全区",
+      emphasis_treatment: "短手绘下划线或小色块，不能盖住主动作",
+    },
+  },
   "neutral-editorial": {
     theme_id: "neutral-editorial",
     label: "中性编辑插画",

@@ -15,6 +15,11 @@ SRT/audio -> beats.json -> Chinese review -> explicit approval -> assets -> imag
 
 Every frame has one primary visual anchor and at most one secondary focus. Project rules override generic advice to add decorative elements.
 
+Before the three director questions, argumentative or abstract copy needs a
+scratch copy preflight (`references/zh-CN/copy-analysis.md`): rhetorical role,
+audience before→after, representation strategy, one visual proposition, and
+motif/payoff boundaries. This scratch pass adds no Schema fields or artifacts.
+
 Director Occam spine (see `references/zh-CN/director-system.md`): **three questions**
 (intent, layer order, continuity) → expand `visual_job` / `unit_plan` / shot bridge
 before image generation → regenerate Chinese review → explicit approval → assets →
@@ -22,6 +27,12 @@ image acceptance. Beat `start`/`end` use absolute SRT time; support-layer `start
 beat-local (`cue.start - beat.start`), while the scene starts at beat-local zero.
 Layers (scene PNG, prop PNGs, cards) share one beat timeline. Do not revive archived
 semantic-layer fields. Prefer fixing image plans over compensating in render.
+
+Root gates (see `SKILL.md` 「根因门禁」 + `references/zh-CN/scene-layers.md`):
+named concepts / lists / rules / contrast numbers → Chinese `cards[]`, never mute
+symbol-only props; enclosed assets need real alpha plus ink-mass centering (cream fill
+that fools opaque-bbox crop is reject); default prop enter `fade`, not `fade_scale`;
+do not use permanent `layout` bias or `slow_push_in` to hide top-heavy art.
 
 ## Structure
 

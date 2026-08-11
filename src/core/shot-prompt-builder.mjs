@@ -3,6 +3,11 @@ import {
   resolveShotBridge,
 } from "./shot-bridge.mjs";
 import { compileThemePrompt } from "../visual-system/theme-contract.mjs";
+import {
+  compileHanddrawnLayeredEnclosedPrompt,
+  compileHanddrawnPagePrompt,
+  isHanddrawnLayeredEnclosed,
+} from "../visual-system/handdrawn-page-recipe.mjs";
 
 function text(value) {
   return String(value ?? "").trim();
@@ -36,6 +41,20 @@ function styleLine(style) {
   return `风格：${parts.join("；")}`;
 }
 
+function characterLine(beat, storyboard) {
+  const pool = storyboard.characters && typeof storyboard.characters === "object"
+    ? storyboard.characters
+    : {};
+  const names = Array.isArray(beat.characters) ? beat.characters : [];
+  if (!names.length) return "";
+  const entries = names.map((name) => {
+    const spec = pool[name];
+    const description = typeof spec === "string" ? spec : spec?.description || spec?.prompt || "";
+    return description ? `${name}：${text(description)}` : name;
+  });
+  return `角色身份锁定：${entries.join("；")}；保持脸型、发型、服装、身材比例、线条和色板一致，不因镜头更换而换人。`;
+}
+
 function bridgeDetailBlock(beat, storyboard) {
   const source = compileShotBridgePrompt(beat, storyboard);
   const find = (prefix) => source.find((line) => line.startsWith(prefix)) || "";
@@ -62,17 +81,24 @@ function bridgeDetailBlock(beat, storyboard) {
 function modeDetailBlock(beat, storyboard) {
   const mode = beat.visual_mode || storyboard.mode;
   const style = storyboard.visual_system || {};
-  const spec = style.asset_generation?.[mode === "full-image" ? "full_image" : "enclosed"] || {};
+  const sparseRecipe = isHanddrawnLayeredEnclosed(style, mode);
+  const spec = sparseRecipe
+    ? (style.asset_generation?.layered_enclosed || style.asset_generation?.enclosed || {})
+    : (style.asset_generation?.[mode === "full-image" ? "full_image" : "enclosed"] || {});
   const bridge = resolveShotBridge(beat, storyboard);
+  const handdrawnRecipe = compileHanddrawnPagePrompt(style, mode);
+  const layeredRecipe = compileHanddrawnLayeredEnclosedPrompt(style, mode);
   if (mode === "full-image") {
     return [
       `输出：满幅场景图，环境主导；${text(spec.crop || "按项目画幅构图并保证安全 cover 裁切")}；${text(spec.depth || "保持主体分离与连贯纵深")}。`,
+      ...handdrawnRecipe,
     ];
   }
   if (bridge) {
     return [
       `输出：enclosed 微场景；生成纯白 #FFFFFF 背景的 1:1 抠图源图，后处理为主体外透明 PNG；主体占比 ${text(spec.subject_coverage || "50-70%")}。`,
-      "完整形状；一个主视觉锚点，至多一个次级焦点；留白是有意舞台几何；不要强行居中徽章或对称勋章。",
+      sparseRecipe ? "留白是有意舞台几何；不要强行居中徽章或对称勋章。" : "完整形状；一个主视觉锚点，至多一个次级焦点；留白是有意舞台几何；不要强行居中徽章或对称勋章。",
+      ...layeredRecipe,
       [
         text(spec.edge_language) ? `边缘 ${text(spec.edge_language)}` : "",
         text(spec.material_language) ? `材质 ${text(spec.material_language)}` : "",
@@ -82,6 +108,7 @@ function modeDetailBlock(beat, storyboard) {
   return [
     `输出：enclosed 微场景；生成纯白 #FFFFFF 背景的 1:1 抠图源图，后处理为主体外透明 PNG；主体占比 ${text(spec.subject_coverage || "50-70%")}；留白 ${text(spec.negative_space || "至少 25%")}。`,
     "构图：完整闭合主体团块，四边留白；每条外轮廓都是有意主体剪影；完整人物和完整形状，不贴边、不残肢、不从画外伸入。",
+    ...layeredRecipe,
     [
       text(spec.edge_language) ? `边缘 ${text(spec.edge_language)}` : "",
       text(spec.material_language) ? `材质 ${text(spec.material_language)}` : "",
@@ -95,11 +122,13 @@ export function buildShotPrompt(beat, storyboard) {
   const style = storyboard.visual_system || {};
   const bridge = resolveShotBridge(beat, storyboard);
   const mode = beat.visual_mode || storyboard.mode;
+  const sparseRecipe = isHanddrawnLayeredEnclosed(style, mode);
   const visualTask = bridge?.visual_job ? `；视觉任务：${bridge.visual_job}` : "";
   const sceneInstruction = sceneSpecificInstruction(beat, storyboard);
   const forbidden = list(style.asset_generation?.forbidden_motifs);
-  const lines = [
+  const standardLines = [
     styleLine(style),
+    characterLine(beat, storyboard),
     compileThemePrompt(style),
     `主体：${text(spec.subject || director.primary_visual_anchor || beat.scene?.description)}`,
     `动作：${text(spec.subject_motion || beat.visual_event)}`,
@@ -118,7 +147,30 @@ export function buildShotPrompt(beat, storyboard) {
       forbidden.length ? `；禁止 ${forbidden.join("、")}` : ""
     }；禁止矩形背板、晕影、意外截肢或暴露素材边界。`,
   ];
-  return lines.filter(Boolean).join("\n");
+  if (!sparseRecipe) return standardLines.filter(Boolean).join("\n");
+
+  // The sparse branch keeps the existing bridge and layer contracts, but
+  // removes camera/environment prose that made enclosed scenes over-designed.
+  const sparseLines = [
+    styleLine(style),
+    characterLine(beat, storyboard),
+    compileThemePrompt(style),
+    `主体：${text(spec.subject || director.primary_visual_anchor || beat.scene?.description)}`,
+    `动作：${text(spec.subject_motion || beat.visual_event)}`,
+    "场景：只服务当前动作；允许文案明确点名的道路、墙、石头、植物等一次性物件，但不自动补全房间、街道、风景或重复背景。",
+    `目的：${text(director.shot_intent || beat.intent)}${visualTask}。`,
+    "构图任务：先读动作和主物件；只有抽象结构、列表、规则、对比和结论交给 caption/cards 层，具体隐喻不要被文字层替代。",
+    ...bridgeDetailBlock(beat, storyboard),
+    ...modeDetailBlock(beat, storyboard),
+    sceneInstruction ? `场景专属指令：${sceneInstruction}` : "",
+    bridge
+      ? "构图权威：位置、居中、比例、裁切和机位布局只服从上述构图语法，不服从主体、动作、场景或专属指令中的布局措辞。"
+      : "",
+    `禁止图内字幕、标签、水印、边框或可读文字${
+      forbidden.length ? `；禁止 ${forbidden.join("、")}` : ""
+    }；禁止矩形背板、晕影、意外截肢或暴露素材边界。`,
+  ];
+  return sparseLines.filter(Boolean).join("\n");
 }
 
 export function validateShotPrompt(beat, storyboard, prompt = buildShotPrompt(beat, storyboard)) {
@@ -142,7 +194,7 @@ export function validateShotPrompt(beat, storyboard, prompt = buildShotPrompt(be
   if (!/禁止图内字幕、标签、水印/i.test(prompt)) add("prompt_text_guard_missing", "Prompt 缺少图内文字禁止项。");
   if (mode === "enclosed" && !/透明 PNG/i.test(prompt)) add("prompt_alpha_contract_missing", "enclosed Prompt 缺少透明 PNG 契约。");
   if (mode === "enclosed" && !/留白/i.test(prompt)) add("prompt_negative_space_missing", "enclosed Prompt 缺少留白要求。");
-  if (mode === "enclosed" && !/完整形状|完整人物|有意主体剪影/i.test(prompt)) {
+  if (mode === "enclosed" && !/完整形状|完整人物|有意主体剪影|主体完整/i.test(prompt)) {
     add("prompt_silhouette_contract_missing", "enclosed Prompt 缺少完整剪影/禁残肢基线。");
   }
   const bridge = resolveShotBridge(beat, storyboard);

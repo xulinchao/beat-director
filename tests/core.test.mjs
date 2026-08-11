@@ -13,6 +13,7 @@ import {
   validateStoryboardAssets,
 } from "../src/core/asset-quality.mjs";
 import { analyzeStoryboardQuality } from "../src/core/storyboard-quality.mjs";
+import { propHasExplicitStageSlot } from "../src/core/stage-placement.mjs";
 import {
   BOUNDARY_BEHAVIORS,
   CROP_POLICIES,
@@ -45,6 +46,7 @@ import { buildVisualReviewPackage, renderVisualReviewInstructions } from "../src
 import { planTransitionBoundaryAudit, renderTransitionContactSheet } from "../src/workflows/transition-boundary-audit.mjs";
 import { finalizeVisualAuditCache, planVisualAuditCache, visualAuditHash } from "../src/workflows/visual-audit-cache.mjs";
 import { createEnclosedJobs } from "../src/adapters/enclosed/native-backend.mjs";
+import { createCodexImageJobs } from "../src/adapters/imagegen/codex-imagegen-backend.mjs";
 import { ENERGY_BAND_MOTION } from "../src/motion-system/energy-defaults.mjs";
 import {
   CARD_BAND_TIMING,
@@ -93,6 +95,13 @@ import {
 } from "../src/components/hyperframes-layers.mjs";
 import { renderBeatClip } from "../src/adapters/hyperframes/clips.mjs";
 import { getBoxRecipe, listBoxRecipeIds, slamStackMinGap } from "../src/motion-system/box-recipes.mjs";
+import {
+  applyMotionRecipe,
+  getMotionRecipe,
+  listMotionRecipeIds,
+  recommendMotionRecipe,
+  resolveMotionRecipe,
+} from "../src/motion-system/motion-library.mjs";
 
 function sampleStoryboard() {
   return {
@@ -149,7 +158,7 @@ function sampleStoryboard() {
   };
 }
 
-function writeRgbaPng(file, width, height, alpha) {
+function writeRgbaPng(file, width, height, alpha, color = () => [40, 50, 60]) {
   const signature = Buffer.from("89504e470d0a1a0a", "hex");
   const chunk = (type, data) => {
     const output = Buffer.alloc(12 + data.length);
@@ -168,9 +177,10 @@ function writeRgbaPng(file, width, height, alpha) {
     const row = Buffer.alloc(1 + width * 4);
     for (let x = 0; x < width; x += 1) {
       const offset = 1 + x * 4;
-      row[offset] = 40;
-      row[offset + 1] = 50;
-      row[offset + 2] = 60;
+      const rgb = color(x, y);
+      row[offset] = rgb[0];
+      row[offset + 1] = rgb[1];
+      row[offset + 2] = rgb[2];
       row[offset + 3] = alpha(x, y);
     }
     rows.push(row);
@@ -986,6 +996,71 @@ test("quality warns when permanent layout bias has no stage consumer", () => {
   assert.ok(!withConsumer.issues.some((issue) => issue.code === "layout_stage_bias_without_consumer"));
 });
 
+test("quality blocks props without explicit stage slots and oversized micro-scene scale", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].layout = { anchor: "center", scale: 0.62, x: 0, y: 0 };
+  raw.beats[0].scene.composition = {
+    mass_count: "dual",
+    hierarchy: "primary-secondary",
+    spatial_relation: "separated",
+    flow: { axis: "horizontal", polarity: "unidirectional", strength: 0.5 },
+    balance: { x: -0.4, y: 0 },
+    depth: "flat",
+    negative_space: { region: "right", ratio: 0.28 },
+    density: 0.5,
+    boundary: { behavior: "closed" },
+    crop: "whole",
+  };
+  raw.beats[0].props = [{
+    id: "next-action",
+    image_file: "assets/props/next.png",
+    start: 0.8,
+    duration: 1,
+    width: 520,
+  }];
+  const quality = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.ok(quality.issues.some((issue) => issue.code === "prop_missing_stage_slot" && issue.severity === "error"));
+  assert.ok(quality.issues.some((issue) => issue.code === "micro_scene_scale_too_large" && issue.severity === "error"));
+  assert.ok(quality.issues.some((issue) => issue.code === "prop_width_too_large"));
+  assert.ok(quality.issues.some((issue) => issue.code === "balance_ignored_with_support_layers"));
+  assert.equal(quality.blocking, true);
+
+  raw.beats[0].layout.scale = 0.5;
+  raw.beats[0].props[0].layout = { anchor: "right", x: 0.32, y: 0.1 };
+  raw.beats[0].props[0].width = 220;
+  const fixed = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.ok(!fixed.issues.some((issue) => issue.code === "prop_missing_stage_slot"));
+  assert.ok(!fixed.issues.some((issue) => issue.code === "micro_scene_scale_too_large" && issue.severity === "error"));
+  assert.ok(!fixed.issues.some((issue) => issue.code === "balance_ignored_with_support_layers"));
+});
+
+test("prop stage-slot gate rejects scale-only and invalid anchors", () => {
+  assert.equal(propHasExplicitStageSlot({ layout: { scale: 0.5 } }), false);
+  assert.equal(propHasExplicitStageSlot({ layout: { anchor: "not-an-anchor" } }), false);
+  assert.equal(propHasExplicitStageSlot({ layout: { anchor: "right" } }), true);
+  assert.equal(propHasExplicitStageSlot({ x: 0, y: 0 }), true);
+});
+
+test("prop default entrance is fade", () => {
+  const html = renderPropLayer({ id: "support", image_file: "assets/prop.png" }, sampleStoryboard().beats[0]);
+  assert.match(html, /data-layer-enter="fade"/);
+  assert.doesNotMatch(html, /data-layer-enter="fade_scale"/);
+});
+
+test("chinese review surfaces stage layout acceptance section", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].props = [{
+    id: "floating",
+    image_file: "assets/props/a.png",
+    start: 0.5,
+    duration: 1,
+  }];
+  raw.beats[0].layout = { anchor: "center", scale: 0.6, x: 0, y: 0 };
+  const markdown = renderChineseReview(hydrateStoryboard(raw));
+  assert.match(markdown, /舞台布局验收/);
+  assert.match(markdown, /prop_missing_stage_slot|道具未声明舞台槽位/);
+});
+
 test("staged cast props can accumulate as one board ensemble", () => {
   const raw = sampleStoryboard();
   raw.beats[0].scene = { type: "board", description: "三角色依次入场并最终同屏" };
@@ -1159,6 +1234,7 @@ test("archived semantic-layer fields warn instead of driving the formal path", (
     semantic_role: "consequence",
     start: 0.2,
     duration: 1.5,
+    layout: { anchor: "right", x: 0.28, y: 0 },
   }];
   const quality = analyzeStoryboardQuality(hydrateStoryboard(raw));
   assert.ok(quality.issues.some((issue) => issue.code === "visual_argument_archived"));
@@ -1822,7 +1898,7 @@ test("style recommendation is topic-neutral and resolves theme packs", () => {
   const technology = recommendStyle("AI 系统通过数据和算法提升团队流程效率，报告显示节省 32%。");
   assert.equal(psychology.recommended_theme_id, "ink-paper-contemplative");
   assert.equal(technology.recommended_theme_id, "neutral-editorial");
-  assert.equal(listThemePacks().length, 3);
+  assert.equal(listThemePacks().length, 4);
 
   const raw = sampleStoryboard();
   raw.visual_system = {
@@ -1838,6 +1914,190 @@ test("style recommendation is topic-neutral and resolves theme packs", () => {
   assert.equal(resolved.visual_system.tokens.colors.primary, "#1D2B3A");
   assert.equal(resolved.visual_system.tokens.colors.accent, "#C4382B");
   assert.equal(resolved.visual_system.tokens.shape.radius, 0);
+});
+
+test("handdrawn integrated page recipe keeps one coherent full-image mother plate", () => {
+  const raw = sampleStoryboard();
+  raw.mode = "full-image";
+  raw.visual_system = {
+    theme_id: "handdrawn-integrated-page",
+    rationale: "需要同一张手绘母图承载人物、道具和环境线索。",
+  };
+  raw.beats[0].visual_mode = "full-image";
+  raw.beats[0].scene.type = "full_frame";
+  raw.beats[0].scene.fit = "cover";
+  const storyboard = hydrateStoryboard(raw);
+  const prompt = buildShotPrompt(storyboard.beats[0], storyboard);
+  assert.match(prompt, /整页手绘母图配方/);
+  assert.match(prompt, /同一位画者/);
+  assert.match(prompt, /不要生成可拆分的贴纸/);
+  assert.equal(analyzeStoryboardQuality(storyboard).issues.some((issue) => issue.code === "handdrawn_page_mode_conflict"), false);
+
+  raw.mode = "enclosed";
+  raw.beats[0].visual_mode = "enclosed";
+  raw.beats[0].scene.type = "micro_scene";
+  raw.beats[0].scene.fit = "contain";
+  const conflict = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.ok(conflict.issues.some((issue) => issue.code === "handdrawn_page_mode_conflict" && issue.severity === "error"));
+});
+
+test("layered enclosed recipe keeps one-action whitespace while preserving text layers", () => {
+  const raw = sampleStoryboard();
+  raw.visual_system = {
+    theme_id: "neutral-editorial",
+    rationale: "测试留白单动作构图支线。",
+    asset_generation: {
+      recipe_id: "handdrawn-layered-enclosed",
+      layered_enclosed: {
+        subject_coverage: "70–82%",
+        negative_space: "主体周围保留大块连续未填白区",
+      },
+    },
+  };
+  raw.beats[0].props = [];
+  const storyboard = hydrateStoryboard(raw);
+  const prompt = buildShotPrompt(storyboard.beats[0], storyboard);
+  assert.match(prompt, /留白单动作配方/);
+  assert.match(prompt, /只表达一个可见动作/);
+  assert.match(prompt, /caption\/cards 层/);
+  assert.doesNotMatch(prompt, /^细节：/m);
+  assert.match(renderChineseReview(storyboard), /构图配方.*handdrawn-layered-enclosed/);
+  assert.equal(analyzeStoryboardQuality(storyboard).issues.some((issue) => issue.code === "handdrawn_layered_page_mode_conflict"), false);
+});
+
+test("layered enclosed continuity does not carry unauthorized architectural motifs", () => {
+  const raw = sampleStoryboard();
+  raw.visual_system = {
+    theme_id: "neutral-editorial",
+    rationale: "测试场景隔离门禁。",
+    asset_generation: {
+      recipe_id: "handdrawn-layered-enclosed",
+      layered_enclosed: { subject_coverage: "70–82%" },
+    },
+  };
+  raw.beats.push(
+    {
+      ...raw.beats[0],
+      beat_id: "beat_002",
+      srt_indices: [2],
+      start: 2,
+      end: 4,
+      duration: 2,
+      text: "继续理解这句话。",
+      visual_event: "人物望向同一扇门洞",
+      scene: { ...raw.beats[0].scene, description: "人物拿着书坐在椅子前望向门洞" },
+      director: { ...raw.beats[0].director, continuity: "carry", continuity_note: "延续门洞" },
+    },
+    {
+      ...raw.beats[0],
+      beat_id: "beat_003",
+      srt_indices: [3],
+      start: 4,
+      end: 6,
+      duration: 2,
+      text: "然后停下来。",
+      visual_event: "人物仍站在门框前",
+      scene: { ...raw.beats[0].scene, description: "门框和空房间仍在背景" },
+      director: { ...raw.beats[0].director, continuity: "transform", continuity_note: "门框继续存在" },
+    },
+  );
+  const storyboard = hydrateStoryboard(raw);
+  const issue = analyzeStoryboardQuality(storyboard).issues.find(
+    (item) => item.code === "recurring_container_without_copy",
+  );
+  assert.ok(issue);
+  assert.equal(issue.severity, "error");
+  assert.match(issue.message, /建筑\/容器母题/);
+  assert.ok(analyzeStoryboardQuality(storyboard).issues.some(
+    (item) => item.code === "handdrawn_layered_scene_object_overload" && item.beat_id === "beat_002",
+  ));
+});
+
+test("handdrawn image jobs use the previous full-frame image for continuity only", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "beat-director-handdrawn-jobs-"));
+  const raw = sampleStoryboard();
+  raw.mode = "full-image";
+  raw.visual_system = {
+    theme_id: "handdrawn-integrated-page",
+    rationale: "测试整页手绘连续性引用。",
+  };
+  raw.beats[0].visual_mode = "full-image";
+  raw.beats[0].scene.type = "full_frame";
+  raw.beats[0].scene.fit = "cover";
+  raw.beats[0].scene.image_source = "generated";
+  raw.beats[0].scene.image_file = "assets/scenes/beat_001.png";
+  raw.beats.push({
+    ...raw.beats[0],
+    beat_id: "beat_002",
+    start: 2,
+    end: 4,
+    duration: 2,
+    scene: { ...raw.beats[0].scene, image_file: "assets/scenes/beat_002.png" },
+  });
+  const storyboard = hydrateStoryboard(raw);
+  const manifest = createCodexImageJobs(root, storyboard);
+  assert.equal(manifest.jobs.length, 2);
+  assert.deepEqual(manifest.jobs[0].reference_files, []);
+  assert.ok(manifest.jobs[1].reference_files.includes("assets/scenes/beat_001.png"));
+  assert.match(manifest.jobs[1].prompt, /只继承身份、笔触、比例、色板和材质/);
+});
+
+test("motion library exposes reusable recipes with restraint metadata", () => {
+  assert.ok(listMotionRecipeIds().length >= 14);
+  assert.ok(getMotionRecipe("typewriter-reveal").avoid_when.length > 0);
+  assert.equal(getMotionRecipe("stamp-pop").restraint.max_per_beat, 1);
+
+  const card = applyMotionRecipe({ id: "key-point", type: "principle" }, "stamp-pop");
+  assert.equal(card.variant, "motion:stamp-pop");
+  assert.equal(resolveMotionRecipe(card, { energy_band: "high" }).effect, "stamp");
+  assert.equal(resolveMotionRecipe({ variant: "motion:not-real" }, {}), null);
+  assert.equal(recommendMotionRecipe({ type: "warning" }, {}), "stamp-pop");
+  assert.equal(recommendMotionRecipe({ type: "list", lines: ["一", "二", "三"] }, { visual_job: "process" }), "cascade-lines");
+});
+
+test("motion library compiles an explicit card recipe without changing the schema fields", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].cards = [{
+    id: "typed",
+    type: "definition",
+    variant: "motion:typewriter-reveal",
+    lines: ["先显示这一行", "再显示这一行"],
+    start: 0.2,
+    duration: 1.2,
+    motion: { enter: "fade", exit: "fade" },
+  }];
+  const storyboard = hydrateStoryboard(raw);
+  const html = renderCardLayer(storyboard.beats[0].cards[0], storyboard.beats[0], {
+    anchor: "right",
+    x: 0,
+    y: 0,
+    slotIndex: 0,
+    slotCount: 1,
+    relay: false,
+    takeover: false,
+  });
+  assert.match(html, /data-motion-recipe="typewriter-reveal"/);
+  assert.match(html, /is-motion-typewriter-reveal/);
+  assert.match(renderHyperframesTimeline(), /motionRecipe = layer\.dataset\.motionRecipe/);
+  assert.equal(analyzeStoryboardQuality(storyboard).issues.some((issue) => issue.code === "motion_recipe_unknown"), false);
+});
+
+test("motion library rejects unknown recipes and enforces the film restraint budget", () => {
+  const raw = sampleStoryboard();
+  raw.beats[0].cards = [{ id: "bad", type: "concept", variant: "motion:nope", lines: ["x"] }];
+  const unknown = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.ok(unknown.issues.some((issue) => issue.code === "motion_recipe_unknown" && issue.severity === "error"));
+
+  raw.beats[0].cards = Array.from({ length: 4 }, (_, index) => ({
+    id: `quote-${index}`,
+    type: "quote",
+    variant: "motion:quote-breath",
+    lines: [String(index)],
+    start: index * 0.1,
+  }));
+  const budget = analyzeStoryboardQuality(hydrateStoryboard(raw));
+  assert.ok(budget.issues.some((issue) => issue.code === "motion_recipe_beat_budget"));
+  assert.ok(budget.issues.some((issue) => issue.code === "motion_recipe_film_budget"));
 });
 
 test("dual prompt compiler preserves theme while enforcing mode grammar", () => {
@@ -1871,11 +2131,25 @@ test("enclosed alpha gate rejects opaque PNG and accepts clean transparent edges
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "beat-director-alpha-"));
   const clean = path.join(root, "clean.png");
   const opaque = path.join(root, "opaque.png");
+  const cream = path.join(root, "cream-fill.png");
+  const offCenter = path.join(root, "off-center.png");
   writeRgbaPng(clean, 10, 10, (x, y) => x >= 3 && x <= 6 && y >= 3 && y <= 6 ? 255 : 0);
   writeRgbaPng(opaque, 10, 10, () => 255);
+  writeRgbaPng(
+    cream,
+    10,
+    10,
+    (x, y) => x >= 1 && x <= 8 && y >= 1 && y <= 8 ? 255 : 0,
+    (x, y) => x >= 4 && x <= 5 && y >= 4 && y <= 5 ? [30, 40, 50] : [242, 232, 210],
+  );
+  writeRgbaPng(offCenter, 10, 10, (x, y) => x >= 1 && x <= 3 && y >= 3 && y <= 6 ? 255 : 0);
   assert.equal(inspectPng(clean).ok, true);
   assert.deepEqual(inspectPng(clean).alpha_centroid, { x: 0, y: 0 });
   assert.equal(inspectPng(opaque).ok, false);
+  assert.equal(inspectPng(cream).pale_fill_suspected, true);
+  assert.equal(inspectPng(cream).ok, false);
+  assert.equal(inspectPng(offCenter).ink_mass_centered, false);
+  assert.equal(inspectPng(offCenter).ok, false);
   assert.deepEqual(
     assessCompositionAdherence(inspectPng(clean), {
       balance: { x: 0, y: 0 },

@@ -64,7 +64,9 @@ PNG requirements. For cue-staged props, use beat-local
 ```text
 generate square art
 → remove background to real alpha PNG (rembg or equivalent)
+→ reject cream/paper solid fill mistaken for “transparent”
 → opaque-bounding-box center-crop back onto a 1:1 square
+→ verify ink-mass center ≈ canvas center (not only alpha bbox)
 → update scene.collision_rect from the new alpha bbox
 → pass enclosed alpha gate (corners clear, enough transparent area, edges not opaque)
 ```
@@ -73,6 +75,8 @@ Hard rules:
 
 - **Square canvas ≠ subject centered.** Removal only makes alpha; it does not re-center the subject.
 - After removal, compute the opaque bounding box, place that cluster in the middle of a fresh 1:1 canvas with controlled negative space (subject typically ~48–68% of the square), and rewrite `collision_rect`.
+- **Real alpha:** cream/paper/theme solid fill covering the square is not a valid enclosed asset. Solid fill makes the alpha bbox ≈ full canvas, so optical centering still leaves ink in the upper half — the asset root of “overall too high”.
+- **Ink-mass center:** estimate on non-background pixels; must sit near canvas center. Ink hugging top/corners → reject; re-crop or regenerate. Do not hide with permanent `layout.y`.
 - Do not ship a cutout that is bottom-heavy, side-biased, or hugging one edge while the opposite side is empty.
 - Keep the file 1:1. Do not change aspect ratio to “fix” framing.
 
@@ -134,13 +138,10 @@ and the `shot_bridge_*` family.
 
 ## Mode Selection
 
-If the user does not specify mode, infer it:
-
-- Cinematic narration, place-driven story, memory, travel, history, atmosphere, or fast finished draft -> `full-image`.
-- Philosophical narration, book quote, internal emotion, conceptual explanation, reusable asset system -> `enclosed`.
-- Product/environment/place story -> `full-image` unless the user wants a diagrammatic explainer.
-- Methodology list or conceptual explanation -> `enclosed`.
-- Strong cinematic visual script -> `full-image`.
+If the user does not specify a mode, **always default to `enclosed`**. Use `full-image` only when the
+user explicitly says “full-image / full-page / full-bleed scene / cinematic environment-led”, or when
+an already-approved storyboard explicitly selects a full-image recipe. Topic type, style recommendation,
+place-based subject matter, or the model's own aesthetic judgment must not override this default.
 
 ## Export Mapping
 

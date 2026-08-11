@@ -59,7 +59,10 @@ Motion: object/layer movement such as fade, scale, float, or card reveal
 ```text
 generate square art
 → remove background to real alpha PNG (rembg or equivalent)
+→ reject cream/paper solid fill mistaken for “transparent”
 → opaque-bounding-box center-crop back onto a 1:1 square
+→ verify ink-mass center ≈ canvas center (not only alpha bbox)
+→ reject if any ink / non-transparent mark is within 8% of a canvas edge
 → update scene.collision_rect from the new alpha bbox
 → pass enclosed alpha gate (corners clear, enough transparent area, edges not opaque)
 ```
@@ -67,7 +70,10 @@ generate square art
 硬规则：
 
 - **正方形画布 ≠ 主体居中。** 抠图只产生 alpha；不重新居中主体。
-- 抠图后计算不透明包围盒，将该簇放在新 1:1 画布中央并控制 negative space（主体通常约占正方形 48–68%），重写 `collision_rect`。
+- 抠图后计算不透明包围盒，将该簇放在新 1:1 画布中央并控制 negative space（完整微场景的主体群通常约占正方形 55–72%），重写 `collision_rect`。
+- **8% 安全边界**：人、手、脚、道具、建筑边、树枝、雨线、运动线和所有不透明/半透明墨迹都必须离四边至少 8%。不得碰边、越界、由画外伸入或被裁断；任一边失败即拒收重出或重裁。
+- **真透明**：奶油/宣纸/主题色实底填满方块不算合格 enclosed。实底会让 alpha 外框≈整画布，光学居中后墨迹仍贴上半屏——这是「位置整体偏上」的资产根因。
+- **墨迹重心**：在非底色像素上估重心，须接近画布中心；墨团贴顶、贴角或挤在一隅 → 拒收，重裁或重出，不要靠永久 `layout.y` 掩盖。
 - 不要出货底部过重、偏侧或贴一边而对侧空空的 cutout。
 - 保持文件 1:1。不要改宽高比来「修」构图。
 
@@ -126,13 +132,9 @@ generate square art
 
 ## 模式选择
 
-用户未指定 mode 时推断：
-
-- 电影叙述、场域故事、记忆、旅行、历史、氛围或快速草稿 → `full-image`。
-- 哲学口播、书评、内心情绪、概念解释、可复用资产系统 → `enclosed`。
-- 产品/环境/地点故事 → `full-image`，除非用户要图示解说。
-- 方法论列表或概念解释 → `enclosed`。
-- 强电影视觉脚本 → `full-image`。
+用户未指定 mode 时**一律默认 `enclosed`**。只有用户明确说“full-image/整页/满幅场景/电影式
+环境主导”，或已经批准的 storyboard 明确采用 full-image 配方时，才可使用 `full-image`。
+题材类型、风格推荐、地点故事或模型自己的审美判断都不能越过这个默认值。
 
 ## 导出映射
 

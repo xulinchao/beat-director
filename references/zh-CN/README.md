@@ -6,6 +6,7 @@
 
 | 文件 | 简介 |
 | --- | --- |
+| [copy-analysis.md](./copy-analysis.md) | 文案论证、观众认知差值、表达策略与可视命题预检 |
 | [rhythm.md](./rhythm.md) | 从 SRT 划分 Dramatic Beat 的节奏与时长规则 |
 | [director-system.md](./director-system.md) | Occam 导演脊柱：proposition、unit_plan、continuity 与验收顺序 |
 | [visual-system.md](./visual-system.md) | Preset、token 与组件皮肤的项目级视觉系统 |
@@ -15,10 +16,10 @@
 | [energy-system.md](./energy-system.md) | 六向动能（`energy_direction` + `energy_band`）与 motion 映射 |
 | [energy-rhythm.md](./energy-rhythm.md) | 全片能量节奏：消化窗口、重量预算与黄金静帧 |
 | [motion-system.md](./motion-system.md) | 五阶段动效契约与 HyperFrames/GSAP 编译规则 |
-| [metaphor-method.md](./metaphor-method.md) | 可演隐喻五步 brief 与门禁 |
-| [scene-layers.md](./scene-layers.md) | enclosed 场景层模型、支持层选择与遮挡策略 |
+| [metaphor-method.md](./metaphor-method.md) | 可演隐喻五步 brief、门禁与静音自检 |
+| [scene-layers.md](./scene-layers.md) | enclosed 场景层、支持层选型硬门禁与舞台防漂移 |
 | [cards.md](./cards.md) | 卡片类型、文案、遮挡、动效表与验收清单 |
-| [visual-modes.md](./visual-modes.md) | `full-image` 与 `enclosed` 模式选择与资产管线 |
+| [visual-modes.md](./visual-modes.md) | `full-image` / `enclosed`、整页插画的非裁切白边，以及真透明、墨迹重心验收 |
 | [theme-contract.md](./theme-contract.md) | 图片、背景、卡片、文字与道具共享的主题色彩职责 |
 | [attention-relay.md](./attention-relay.md) | 幕内唯一主运动焦点、静态次焦点与确定性交棒规则 |
 | [number-recipes.md](./number-recipes.md) | 数值增长、单位错时、百分比进度与后续数字 Recipe 边界 |
@@ -39,10 +40,11 @@
 
 | 阶段 | 读 |
 |------|-----|
+| 观点/哲理/解释型文案 | `copy-analysis.md` |
 | 分幕 + 三问 | `director-system.md`（精简节） |
 | 填字段 | `schema.md` |
-| 层编排 | `scene-layers.md`、`cards.md` |
-| 出图 | `visual-modes.md`、`shot-bridge.md` |
+| 层编排 | `scene-layers.md`（选型硬门禁）、`cards.md`、`metaphor-method.md` |
+| 出图 | `visual-modes.md`（真透明与墨迹重心）、`shot-bridge.md` |
 
 进阶（非默认）：`energy-system.md`、`motion-system.md`、`box-recipes.md` 等见上表目录。
 

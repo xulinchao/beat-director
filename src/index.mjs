@@ -90,6 +90,14 @@ export {
 } from "./visual-system/presets.mjs";
 export { listThemePacks, themePack } from "./visual-system/theme-packs.mjs";
 export {
+  HANDDRAWN_INTEGRATED_PAGE_RECIPE_ID,
+  HANDDRAWN_LAYERED_ENCLOSED_RECIPE_ID,
+  compileHanddrawnPagePrompt,
+  compileHanddrawnLayeredEnclosedPrompt,
+  isHanddrawnIntegratedPage,
+  isHanddrawnLayeredEnclosed,
+} from "./visual-system/handdrawn-page-recipe.mjs";
+export {
   compileThemePrompt,
   resolveThemeContract,
 } from "./visual-system/theme-contract.mjs";
@@ -99,6 +107,16 @@ export {
 } from "./visual-system/style-bridge.mjs";
 export { analyzeAestheticQuality, contrastRatio } from "./visual-system/aesthetic-quality.mjs";
 export { motionPhase, normalizeMotionPlan } from "./motion-system/motion-grammar.mjs";
+export {
+  MOTION_RECIPE_IDS,
+  MOTION_RECIPE_PREFIX,
+  applyMotionRecipe,
+  getMotionRecipe,
+  listMotionRecipeIds,
+  motionRecipeId,
+  recommendMotionRecipe,
+  resolveMotionRecipe,
+} from "./motion-system/motion-library.mjs";
 export {
   analyzeAttentionRelay,
   planAttentionRelay,

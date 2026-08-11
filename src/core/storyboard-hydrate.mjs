@@ -45,7 +45,7 @@ export function getBeatScene(beat) {
 
 function hydrateLayer(layer, kind, director = {}) {
   const defaults = defaultLayerMotion(kind);
-  const cardDefaults = kind === "card" ? cardMotionDefaults(layer.type, director) : {};
+  const cardDefaults = kind === "card" ? cardMotionDefaults(layer.type, director, layer) : {};
   return {
     ...layer,
     motion: {

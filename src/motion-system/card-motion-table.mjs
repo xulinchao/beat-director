@@ -3,6 +3,7 @@ import { resolveNumberRecipe } from "./number-recipes.mjs";
 import { listSequenceEnterSpan } from "./list-recipes.mjs";
 import { contrastSequenceEnterSpan } from "./contrast-recipes.mjs";
 import { semanticRecipeEnterSpan } from "./semantic-recipes.mjs";
+import { resolveMotionRecipe } from "./motion-library.mjs";
 
 /**
  * card_type x energy -> card entrance choreography defaults.
@@ -60,19 +61,23 @@ export function resolveEnergyBand(director = {}) {
  * (or an explicit slam-direction warning) earns the heavy hit, so the
  * "<= 2-3 slams per film" budget stays enforceable by quality checks.
  */
-export function cardMotionDefaults(cardType, director = {}) {
+export function cardMotionDefaults(cardType, director = {}, card = {}) {
   const band = resolveEnergyBand(director);
   const timing = CARD_BAND_TIMING[band];
   const type = String(cardType || "concept").trim();
   const direction = String(director?.energy_direction || "").trim();
   let enter = CARD_TYPE_ENTER[type] || "reveal";
   if (direction === "slam" && (band === "high" || type === "warning")) enter = "slap";
-  return {
+  const defaults = {
     enter,
     enter_duration: timing.enter_duration,
     stagger: timing.stagger,
     hold_after: timing.hold_after,
   };
+  const library = resolveMotionRecipe(card, director);
+  return library
+    ? { ...defaults, ...library.motion }
+    : defaults;
 }
 
 /** Seconds from card entrance start until every element has settled. */

@@ -478,7 +478,11 @@ function appendTextLayoutIssues(layouts, beatId, time, canvas) {
       textIssueKeys.add(key);
       issues.push(factory(detail));
     };
-    if (layout.scroll_width > layout.client_width + 1 || layout.scroll_height > layout.client_height + 1) {
+    // Browser text metrics can round a Chinese glyph's ink box a few pixels
+    // beyond its CSS line box. Keep horizontal overflow strict, but allow a
+    // small, font-relative vertical tolerance before treating it as clipping.
+    const verticalOverflowTolerance = Math.max(2, Math.ceil(layout.font_size * 0.14));
+    if (layout.scroll_width > layout.client_width + 1 || layout.scroll_height > layout.client_height + verticalOverflowTolerance) {
       addOnce("text_overflow", (item) => fail(`${beatId} text overflows its DOM box`, { code: "text_overflow", ...item }));
     }
     if (box && (box.left < -1 || box.top < -1 || box.right > canvas.width + 1 || box.bottom > canvas.height + 1)) {

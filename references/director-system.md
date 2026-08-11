@@ -1,5 +1,11 @@
 # Director System
 
+For argumentative, philosophical, or explanatory copy, first run the scratch
+preflight in `copy-analysis.md`. It clarifies rhetorical role, audience delta,
+representation strategy, one visual proposition, and motif boundaries. It adds
+no Schema fields and decides no layer counts; map its conclusions into the
+decision order below.
+
 Occam core for `SRT → satisfactory images`. Downstream assemble/render stays a black box once images are right.
 
 ```text
@@ -17,7 +23,10 @@ Cards, props, energy, and motion are **accents or later defaults**. They must no
 4. **Choose `director.unit_plan`** — the only fork that decides how many image units to generate:
    - `integrated` — meaning holds in one simultaneous still (relation, duel, diagram).
    - `sequential` — meaning requires staged appearance over time (naming cast members one by one). Freeze unit count and roles **before** prompts.
-5. **Declare continuity with the previous Beat** (`director.continuity` + short note): `carry` | `transform` | `new` | `none`. Prefer carry/transform so the film is not 25 unrelated stickers.
+5. **Declare continuity with the previous Beat** (`director.continuity` + short note): `carry` | `transform` | `new` | `none`.
+   Continuity primarily carries character identity, visual grammar, and argument state; it does not
+   automatically carry the previous scene's props, place, or background. Use `carry` / `transform`
+   only when the current Beat still acts on the same subject or object.
 6. **Bridge** the job to abstract `scene.composition` + boundary (`references/shot-bridge.md`). Bridge owns in-asset spatial grammar and anti-repetition only — not unit_plan, not stage `layout`, not subject matter.
 7. **Select one primary visual anchor** (the integrated cluster, or the currently entering sequential unit). At most one secondary focus per frame.
 8. **Accents last:** props / cards / effects only if removing them still leaves the proposition intact. Prefer empty support layers.
@@ -47,14 +56,37 @@ Self-check: delete the timeline and keep only one still — is the meaning still
 
 ## Continuity
 
-Each Beat after the first should answer: what returns from the previous stage?
+Each Beat after the first should answer: what meaning must return, not what object remains on stage?
 
-- `carry` — same cast, place, or diagram spine
-- `transform` — same spine, one visible change
+- `carry` — identity or argument relation continues, and the current copy still needs the same subject/object
+- `transform` — the current copy directly changes that same subject/object in a visible way
 - `new` — intentional reset (topic/emotion break)
-- `none` — only for true cold opens
+- `none` — a cold open or an explicitly independent scene
 
-If most beats are `new`/`none`, the cut will feel like disconnected illustrations even when each frame is pretty.
+If character identity and argument relation remain clear, many `new` Beats do not make the cut feel
+disconnected. What must be avoided is keeping the same door, room, furniture, or prop in frame merely
+as continuity glue.
+
+### Scene isolation and element lifecycle
+
+For each Beat, record in the scratch copy preflight:
+
+```text
+identity_carry: character identity / visual grammar allowed to persist
+active_elements: subjects and objects required by the current sentence
+retired_elements: props / places that leave after this Beat
+forbidden_inference: objects, places, and metaphors not authorized by the copy
+```
+
+Default `retired_elements` includes the previous scene's props and place. An object may cross Beats
+only when all three conditions hold:
+
+1. The current copy names it or the current action cannot happen without it;
+2. `continuity_note` states what changes on that same object;
+3. It is not merely filling negative space as a background motif.
+
+If any condition fails, change the scene or remove the object. Characters may persist; props and places
+may not persist by inertia.
 
 ## Proposition Quality
 

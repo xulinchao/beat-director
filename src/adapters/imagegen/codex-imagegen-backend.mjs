@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { storyboardHash, writeJson } from "../../core/storyboard-io.mjs";
 import { buildShotPrompt } from "../../core/shot-prompt-builder.mjs";
+import { isHanddrawnIntegratedPage } from "../../visual-system/handdrawn-page-recipe.mjs";
 
 const JOBS_FILE = path.join("storyboard", "image-jobs.json");
 
@@ -30,6 +31,15 @@ function characterDescription(spec) {
 function characterReference(name, spec) {
   if (spec && typeof spec === "object" && spec.image) return String(spec.image);
   return `assets/characters/${name}.png`;
+}
+
+function previousSceneReference(storyboard, index) {
+  if (!isHanddrawnIntegratedPage(storyboard.visual_system)) return null;
+  for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+    const scene = storyboard.beats?.[cursor]?.scene;
+    if (scene?.type === "full_frame" && scene.image_file) return scene.image_file;
+  }
+  return null;
 }
 
 function referenceHashes(workspaceRoot, references) {
@@ -106,11 +116,16 @@ export function createCodexImageJobs(workspaceRoot, storyboard, previousManifest
     }, previousJobs));
   }
 
-  for (const beat of storyboard.beats || []) {
+  for (const [index, beat] of (storyboard.beats || []).entries()) {
     if (beat.scene?.type === "board") continue;
     if (beat.scene?.image_source !== "generated" || !beat.scene?.image_file) continue;
     const names = Array.isArray(beat.characters) ? beat.characters : [];
-    const references = [...styleReferences, ...names.map((name) => characterReference(name, pool[name]))];
+    const continuityReference = previousSceneReference(storyboard, index);
+    const references = [
+      ...styleReferences,
+      ...names.map((name) => characterReference(name, pool[name])),
+      ...(continuityReference ? [continuityReference] : []),
+    ];
     const identities = names
       .map((name) => `${name}: ${characterDescription(pool[name])}`)
       .filter((value) => !value.endsWith(": "));
@@ -124,6 +139,9 @@ export function createCodexImageJobs(workspaceRoot, storyboard, previousManifest
       prompt: [
         buildShotPrompt(beat, storyboard),
         identities.length ? `Identity lock:\n${identities.join("\n")}` : null,
+        continuityReference
+          ? "Continuity reference: use the previous scene only for the established drawing hand, character proportions, palette, and material behavior; do not copy its composition, pose, or prop arrangement."
+          : null,
         `Compose a complete ${aspectRatio} frame suitable for cover cropping.`,
         "Preserve the supplied character identity exactly when references are present.",
         "No captions, labels, watermarks, UI, borders, or readable text.",

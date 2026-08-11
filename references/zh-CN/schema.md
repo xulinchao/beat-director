@@ -219,7 +219,8 @@ Hero Beat 须完整 `shot_spec`。普通 Beat 可省略。
 - `continuity`：`carry` | `transform` | `new` | `none` — 与上一 Beat 的关系
 - `continuity_note`：链接不明显时的可选简短中/英备注
 
-心理上默认 `integrated` + `carry`/`transform`。谨慎使用 `sequential`。
+心理上默认 `integrated`，但 `carry`/`transform` 只用于当前动作仍作用于上一幕同一主体或物件的情况。
+人物身份可以连续；道具、地点和背景默认不连续。谨慎使用 `sequential`。
 这些字段首先是创作契约；启用 bridge 的项目在缺失时质量可能警告。
 
 ### Shot Bridge

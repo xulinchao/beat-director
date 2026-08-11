@@ -220,7 +220,9 @@ Every non-board Beat on new projects should also declare the Occam director spin
 - `continuity`: `carry` | `transform` | `new` | `none` — relation to the previous Beat
 - `continuity_note`: optional short Chinese/English note when the link is not obvious
 
-Default mentally to `integrated` + `carry`/`transform`. Use `sequential` sparingly.
+Default mentally to `integrated`; use `carry`/`transform` only when the current action still acts on
+the same subject or object from the previous Beat. Character identity may persist, but props, places,
+and background do not persist by default. Use `sequential` sparingly.
 These fields are authoring contract first; quality may warn when absent on bridged projects.
 
 ### Shot Bridge

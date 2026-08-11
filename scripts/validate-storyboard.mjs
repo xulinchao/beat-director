@@ -23,6 +23,7 @@ import {
 } from "../src/core/storyboard-contract.mjs";
 import { hydrateStoryboard } from "../src/core/storyboard-hydrate.mjs";
 import { analyzeStoryboardQuality } from "../src/core/storyboard-quality.mjs";
+import { STAGE_ANCHORS } from "../src/core/stage-placement.mjs";
 import {
   BOUNDARY_BEHAVIORS,
   CROP_POLICIES,
@@ -160,6 +161,20 @@ function validateSupport(item, beat, label) {
   validateLayerMotion(item, label);
   if (item.job != null) checkEnum(item.job, SUPPORT_JOBS, `${label}.job`);
   if (item.serves != null) requireText(item.serves, `${label}.serves`);
+}
+
+function validateStageSlot(item, label) {
+  if (item.anchor != null) checkEnum(item.anchor, STAGE_ANCHORS, `${label}.anchor`);
+  if (item.x != null) finite(item.x, `${label}.x`);
+  if (item.y != null) finite(item.y, `${label}.y`);
+  if (item.layout == null) return;
+  if (!item.layout || typeof item.layout !== "object" || Array.isArray(item.layout)) {
+    fail(`${label}.layout must be an object when present`);
+    return;
+  }
+  if (item.layout.anchor != null) checkEnum(item.layout.anchor, STAGE_ANCHORS, `${label}.layout.anchor`);
+  if (item.layout.x != null) finite(item.layout.x, `${label}.layout.x`);
+  if (item.layout.y != null) finite(item.layout.y, `${label}.layout.y`);
 }
 
 function validateCompositionPlan(plan, beats) {
@@ -504,6 +519,7 @@ for (const [index, beat] of beats.entries()) {
   for (const [propIndex, prop] of (beat.props || []).entries()) {
     const propLabel = `${label}.props[${propIndex}]`;
     validateSupport(prop, beat, propLabel);
+    validateStageSlot(prop, propLabel);
     requireText(prop.role, `${propLabel}.role`);
     existingFile(prop.image_file, `${propLabel}.image_file`, allowMissingAssets);
     if (layerIds.has(prop.id)) fail(`${label} has duplicate layer id: ${prop.id}`);
